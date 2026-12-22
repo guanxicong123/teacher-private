@@ -1,0 +1,11 @@
+# Local data and release artifacts
+/releases/
+/.venv/
+**/__pycache__/
+/frontend/node_modules/
+/frontend/dist/
+/backend/.env
+/backend/*.sqlite3*
+/backend/media/
+/backend/uploads/
+/backend/backups/

@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>班主任工作台 · 值日安排与工作提醒</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#1f3530;font:15px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;--green:#126252;--line:#dbe3db;--mute:#5f726d;--amber:#9e4e21}
+button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:1px solid #ccd9d2;background:white;border-radius:9px;padding:8px 14px;font-size:14px;font-weight:600;transition:background .13s}
+button:hover{background:#e7f1ea}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #e9b667;outline-offset:2px}
+button.strong{color:white;border-color:var(--green);background:var(--green)}button.strong:hover{background:#09473f}
+button.flat{background:none;border-color:transparent;color:var(--green);padding:6px}button.flat:hover{text-decoration:underline}
+header{background:#103e38;color:white}header>div,main{width:min(1160px,93%);margin:auto}
+header>div,.flex,.spread,.btns,.item,.head{display:flex;align-items:center;gap:12px}header>div,.spread,.head{justify-content:space-between}
+header>div{height:62px}.logo{display:flex;gap:11px;align-items:center;font-size:18px;font-weight:700;letter-spacing:1px}
+.logo i{background:#dfefb1;color:#17473e;font:700 20px/33px serif;width:33px;text-align:center;border-radius:10px}
+header span{color:#cee3da;font-size:13px}.frame{padding:3px 10px;border:1px solid #42716a;border-radius:7px}
+main{padding:28px 0}h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:.5px;line-height:1.35}h1 small{font-size:15px;letter-spacing:0;margin-left:12px}
+h2{font-size:21px}h3{font-size:16px}.muted,small{font-size:13px;color:var(--mute)}.desc{font-size:14px;color:#4e6760;margin-top:6px}
+.btns{gap:8px;flex-wrap:wrap}.sheet{display:grid;grid-template-columns:36% minmax(0,1fr);margin:14px 0 14px;gap:18px;align-items:start}
+.card{background:white;border:1px solid var(--line);border-radius:17px;box-shadow:0 4px 14px #18332d04;overflow:hidden}
+.side{padding:10px}.side>.spread{padding:9px 10px 14px}.nav{width:100%;display:flex;align-items:center;text-align:left;gap:13px;padding:15px 12px;border-color:transparent;margin-bottom:4px;min-height:80px}
+.nav .n{font:600 14px/34px Consolas,monospace;color:#486961;background:#f3f6f3;width:34px;text-align:center;border-radius:10px;flex-shrink:0}
+.nav b{font-size:16px;display:block}.nav small{font-weight:400;margin-top:3px;display:block}.nav.active{background:#e4f2eb;border-color:#c6e4d6;color:#0d5548}.active .n{background:var(--green);color:white}
+.tag{font-size:12px;line-height:1.5;padding:4px 9px;border-radius:6px;display:inline-block;white-space:nowrap;background:#edf2ef;color:#406459;font-weight:600}.tag.warn{background:#fff0df;color:#914214}.tag.good{background:#e3f3e8;color:#19614e}
+.nav .tag{margin-left:auto}.detail{padding:23px 25px;min-height:492px}.key{font-size:12px;color:var(--green);letter-spacing:1px;font-weight:bold;margin-bottom:3px}
+.note{background:#f1f6f1;border-radius:11px;padding:13px 15px;font-size:14px;margin:16px 0 18px;line-height:1.8;color:#38554d}
+.note b{color:#16574b;margin-right:10px}.note div+div{margin-top:3px}.item{padding:15px 1px;border-bottom:1px solid #e8ede7;justify-content:space-between;flex-wrap:wrap}.item:last-child{border:0}
+.item h3{overflow-wrap:anywhere}.item>div:first-child{flex:1;min-width:165px}.item small{display:block;margin-top:3px;overflow-wrap:anywhere}.item button{font-size:13px;padding:6px 9px}.item select{font-size:14px;min-width:130px}
+.bottom{margin-top:17px;font-size:13px;color:var(--mute);padding:12px 0 0;border-top:1px dashed #cddbd1}
+.controls{border-top:1px solid var(--line);padding:9px 8px 2px;display:flex;justify-content:space-between;gap:4px}.controls button{font-size:13px}
+select,input,textarea{background:white;border:1px solid #c7d5ce;padding:8px 10px;border-radius:8px;max-width:100%}
+fieldset{padding:0;border:0;margin:16px 0 0;min-width:0}label{font-size:14px;font-weight:600}fieldset>label{display:block;margin-bottom:6px}
+input[type=text],textarea{width:100%;font-size:15px}input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}
+.choice{display:flex;align-items:center;gap:7px;padding:9px 0;flex-wrap:wrap}.choice input[type=date]{margin-left:auto}
+.formend{border-top:1px solid var(--line);padding-top:18px;margin-top:16px}
+#status{font-size:14px;padding:9px 14px;border-left:3px solid #81af9b;background:#eaf1e9;color:#234f43;margin:14px 0 0;overflow-wrap:anywhere}
+.empty{padding:24px 12px;background:#fafbf8;border-radius:10px;text-align:center;font-size:14px;color:var(--mute)}.quiet{font-size:13px;color:var(--mute);line-height:1.85}summary{cursor:pointer;color:var(--green);font-weight:bold}details{margin-top:14px}ul{padding-left:21px}
+@media(max-width:940px){.sheet{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr}.side>.spread,.controls{grid-column:1/-1}.head{flex-wrap:wrap}.nav{padding:10px 5px}.nav .n{display:none}}@media(max-width:610px){.side{display:block}header span:not(.frame){display:none}.detail{padding:15px}.head .btns{gap:5px}.nav{min-height:56px}.item{align-items:flex-start}.spread{flex-wrap:wrap}}
+
+.leaders{background:#f1f6f1;padding:10px 14px;border-radius:11px;margin:12px 0 16px;font-size:14px}.leaders .flex{gap:26px;color:#455e55}.leaders button{padding:4px 10px;font-size:13px}
+.rota{table-layout:fixed;border-collapse:collapse;width:100%;margin-top:12px;font-size:13px}.rota th,.rota td{border:1px solid var(--line);text-align:center;overflow-wrap:anywhere}.rota th{background:#f3f6f3;padding:7px 4px}.rota th:first-child{width:21%}.rota thead th{color:#37554a;background:#e7f0eb}.rota button{width:100%;min-height:37px;padding:5px 2px;border:none;font-size:13px;font-weight:500;color:#115b50}.rota td:has(button:hover){background:#e7f1ea}
+dialog{border:0;border-radius:16px;color:inherit;padding:25px;width:min(515px,90%)}dialog::backdrop{background:#0f302f66}.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.pick label{display:flex;align-items:center;gap:4px;padding:8px 3px;background:#f3f6f3;border-radius:6px;cursor:pointer}.pick label:has(input:checked){background:#dcefe6}.choice select{min-width:170px}.formend{justify-content:flex-end}
+</style></head><body>
+<header><div><div class="logo"><i>记</i>班主任工作台 <span class="frame">交互原型</span></div><span>示例班级　/　老师视角　·　全部为虚构记录</span></div></header>
+<main>
+<div class="head"><div><h1 id="date"></h1><p class="desc">选择一项安排班务、查看提醒或登记处理进度。</p></div>
+<div class="btns"><button onclick="nextDay()">模拟到明天 →</button><button onclick="editor('material')">＋ 记材料截止日</button><button class="strong" onclick="editor('event')">＋ 记一件事</button></div></div>
+<div id="status" role="status">试一试　点选值日学生，调整劳动委员分工，再导出 Excel 查看原表。</div>
+<div class="sheet"><div class="card side" id="side"></div><section class="card detail" id="right" aria-label="班务与提醒详情"></section></div>
+
+<div class="quiet">本页用于讨论操作流程。日期从 2026 年 12 月 22 日起模拟，刷新即重置。数据只在本页内存中，不连接微信、不发送消息、不上传文件。请勿填写真实学生资料。</div>
+</main>
+<script>
+const $=s=>document.getElementById(s), esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const start='2026-12-22', shift=(s,n)=>{let d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const label=s=>Number(s.slice(5,7))+'月'+Number(s.slice(8))+'日', week=s=>'周'+'日一二三四五六'[new Date(s+'T12:00:00Z').getUTCDay()];
+const title=['清洁值日','回访学生','联系家长','材料截止','跟进中的事件'];
+let day,events,tasks,mats,active=0;
+// 只保留排班与岗位。考勤结果全部交给打印后的纸张。
+const zones=['课室','公区'], weekdays=['周一','周二','周三','周四','周五/日'];
+const people=[...'林周许陈张李王郑冯吴梁黄罗赵孙刘'].map(x=>x+'同学');
+const duties=[
+ [0,'黑板','擦黑板、整理讲台'],[0,'课室扫+拖地（1-3组）','对应考勤表的扫地栏'],[0,'课室扫+拖地（4-6组）','对应考勤表的拖地栏'],[0,'走廊','清扫走廊、擦栏杆'],[0,'阳台走廊','清洁阳台、整理工具'],[0,'倒垃圾','清空垃圾桶并换袋'],
+ [1,'道路落叶打扫 ①','对应公区第一格'],[1,'道路落叶打扫 ②','对应公区第二格'],[1,'花坛、下水道垃圾清理','对应公区第三格'],[1,'倒垃圾、清洁工具摆放','对应公区第四格']
+];
+const captain=[7,8,8,6,6]; // 原考勤表内带下划线的公区小组长位置
+let roster, leaders, zone, snacks;
+function initRoster(blank){
+ zone=0;snacks=blank?[]:[people[0],people[1]];
+ leaders=blank?['','']:[people[9],people[10]];
+ roster=duties.map((job,j)=>weekdays.map((_,d)=>blank?[]:[people[(j+2*d)%people.length]]));
+ if(!blank)roster[9][3]=[];
+}
+function who(j,d){return roster[j][d].join('、')}
+function renderDuty(){
+ const jobs=duties.map((_,i)=>i).filter(i=>duties[i][0]===zone);
+ const choices=zones.map((v,i)=>btn(v+'值日表','zone='+i+';render()',zone===i)).join('');
+ const table='<table class="rota"><thead><tr><th>清洁项目</th>'+weekdays.map(d=>'<th>'+d+'</th>').join('')+'</tr></thead><tbody>'+jobs.map(j=>'<tr><th title="'+duties[j][2]+'">'+duties[j][1]+'</th>'+weekdays.map((d,k)=>'<td>'+('<button type="button" aria-label="'+d+''+duties[j][1]+'安排" onclick="pick('+j+','+k+')">'+(j===captain[k]?'<u>'+(who(j,k)||'＋ 组长')+'</u>':who(j,k)||'＋ 选人')+'</button>')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ return '<div class="spread"><div><div class="key">班务　/　清洁</div><h2>安排值日</h2></div>'+btn('导出 Excel','exportDuty()',true)+'</div>'+
+ '<div class="leaders"><div class="spread"><b>劳动委员 · 来自班干部分工</b>'+btn('调整分工','assign()')+'</div><div class="flex">'+zones.map((z,i)=>'<span>'+z+'　'+(leaders[i]||'未指定')+'</span>').join('')+'</div></div>'+
+ '<div class="spread"><div class="btns">'+choices+'</div>'+btn('课间餐安排','pick(10,0)')+'</div>'+
+ '<p class="desc">点选格子分配学生，可多选。'+(zone?'下划线标示原表中的公区小组长。':'')+'</p>'+table+
+ '<div class="bottom">Excel 沿用「值日表x2」和「清洁考勤」。课室与公区并排，上下排三份，检查结果在纸上填写。</div>'+
+ '<dialog id="chooser"><form id="selection"></form></dialog>';
+}
+function modal(content,save){
+ $('selection').innerHTML=content+'<div class="btns formend">'+btn('取消','document.getElementById(&quot;chooser&quot;).close()')+'<button class="strong" type="submit">确定</button></div>';
+ $('selection').onsubmit=e=>{e.preventDefault();save();$('chooser').close();render();say("排班和检查人会直接带入导出的表格。")};
+ $('chooser').showModal();
+}
+function pick(j,d){
+ const food=j===10,items=food?snacks:roster[j][d];
+ modal('<h2>'+(food?'课间餐':weekdays[d]+' · '+duties[j][1])+'</h2><p class="desc">'+(food?'整周共用':duties[j][2])+'，可选多人。取消全部勾选可留空。</p><div class="pick">'+people.map((p,i)=>'<label><input type="checkbox" value="'+i+'" '+(items.includes(p)?'checked':'')+'>'+p+'</label>').join('')+'</div>',()=>{
+ const selected=Array.from(document.querySelectorAll('#selection input:checked'),el=>people[Number(el.value)]);
+ if(food)snacks=selected;else roster[j][d]=selected;
+ });
+}
+function assign(){
+ modal('<h2>班干部 · 劳动委员</h2><p class="desc">在这里模拟修改班干部分工。检查人姓名在表头自动更新。</p>'+zones.map((z,i)=>'<label class="choice">'+z+'<select id="leader'+i+'"><option value="">未指定</option>'+people.map(p=>'<option '+(p===leaders[i]?'selected':'')+'>'+p+'</option>').join('')+'</select></label>').join(''),()=>{leaders=zones.map((_,i)=>$('leader'+i).value)});
+}
+
+
+// 原型离线导出。以未压缩 ZIP 封装固定的 OOXML 工作簿，不依赖网络。
+function zipBook(files){
+ const local=[],index=[],encode=s=>new TextEncoder().encode(s);
+ const u16=n=>[n&255,n>>>8&255],u32=n=>[...u16(n),...u16(n>>>16)];
+ let size=0,dir=0;
+ for(const [path,xml] of Object.entries(files)){
+  const name=encode(path),data=encode(xml);
+  let crc=-1;
+  for(const b of data){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  const common=[20,0,0,0,0,0,0,0,33,0,...u32(~crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0];
+  const header=new Uint8Array([80,75,3,4,...common,...name]);
+  const entry=new Uint8Array([80,75,1,2,20,0,...common,0,0,0,0,0,0,0,0,0,0,...u32(size),...name]);
+  local.push(header,data);index.push(entry);size+=header.length+data.length;dir+=entry.length;
+ }
+ const count=u16(index.length);
+ return new Blob([...local,...index,new Uint8Array([80,75,5,6,0,0,0,0,...count,...count,...u32(dir),...u32(size),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+async function exportDuty(){
+ try{
+ const names=['值日表x2','清洁考勤'];
+ const root='http://schemas.openxmlformats.org/',ns=root+'spreadsheetml/2006/main',rel=root+'officeDocument/2006/relationships';
+ const links=items=>'<Relationships xmlns="'+root+'package/2006/relationships">'+items.map(([kind,path],i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/'+kind+'" Target="'+path+'"/>').join('')+'</Relationships>';
+ const part=(path,type)=>'<Override PartName="/xl/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'+type+'+xml"/>';
+ const sheet=i=>'worksheets/sheet'+(i+1)+'.xml';
+ const files={
+ '[Content_Types].xml':'<Types xmlns="'+root+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+part('workbook.xml','sheet.main')+part('styles.xml','styles')+'<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'+names.map((_,i)=>part(sheet(i),'worksheet')).join('')+'</Types>',
+ '_rels/.rels':links([['officeDocument','xl/workbook.xml']]),
+ 'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+names.map((s,i)=>'<sheet name="'+s+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
+ 'xl/_rels/workbook.xml.rels':links([...names.map((_,i)=>['worksheet',sheet(i)]),['styles','styles.xml'],['theme','theme/theme1.xml']])
+ };
+ // 原工作簿的两张表、样式与主题。数据位已清空，未包含其他工作表与共享字符串。
+ const bytes=Uint8Array.from(atob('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'),c=>c.charCodeAt(0));
+ const xml=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+ Object.assign(files,await new Response(xml).json());
+ const txt=v=>'<t xml:space="preserve">'+esc(v)+'</t>';
+ const leader=k=>leaders[k]?leaders[k]+'（'+zones[k]+'）':'';
+ const plan={A1:txt('示例班课室日常清洁轮值表-'+day.slice(5).replace('-','')+'更新'),B2:txt([leader(0),leader(1)].filter(Boolean).join('\n')),C11:txt(snacks.join('\n'))};
+ const check={};
+ for(const base of [0,15,30]){
+  check['A'+(base+1)]=txt('示例课室劳动委员检查表');check['I'+(base+1)]=txt('示例公区劳动委员检查表');
+  check['B'+(base+2)]=txt(leader(0));check['J'+(base+2)]=txt(leader(1));
+ }
+ weekdays.forEach((_,d)=>{
+  const col='CDEFG'[d];
+  for(let j=0;j<10;j++){
+   const value=txt(who(j,d));
+   if(j<6)plan[col+(j+4)]=value;
+   for(const base of [0,15,30])check['BCDEFGJKLM'[j]+(base+5+2*d)]=value;
+  }
+  const team=[6,7,8,9].filter(j=>who(j,d));
+  plan[col+'10']=team.map((j,k)=>'<r><rPr>'+(j===captain[d]?'<u/>':'')+'<sz val="18"/><color theme="1"/><rFont val="宋体"/><charset val="134"/></rPr>'+txt((k?'\n':'')+who(j,d))+'</r>').join('')||txt('');
+ });
+ [plan,check].forEach((data,i)=>{
+  files['xl/'+sheet(i)]=files['xl/'+sheet(i)].replace(/\{\{(\w+)\}\}/g,(_,addr)=>{
+   if(!(addr in data))throw Error(addr);
+   return data[addr];
+  }).replace(/ t="inlineStr"><is><t xml:space="preserve"><\/t><\/is><\/c>/g,'/>');
+ });
+ const a=document.createElement('a');a.download='清洁值日与考勤表.xlsx';a.href=URL.createObjectURL(zipBook(files));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ say((leaders.includes('')?'未指定的劳动委员已留空。':'')+'已生成 Excel，打开「清洁考勤」即可按原表打印。');
+ }catch(e){say('导出失败，请在新版 Edge 或 Chrome 中打开原型再试。');console.error(e)}
+}
+
+const left=id=>tasks.filter(t=>t.event===id&&!t.done);
+function eventNew(student,reason,when,follow,parent){
+ const id=events.length;events.push({student,reason,when,closed:false});
+ if(follow)tasks.push({event:id,type:1,due:follow,done:false});
+ if(parent)tasks.push({event:id,type:2,due:parent,done:false});
+}
+function reset(blank=false){
+ day=start;initRoster(blank);events=[];tasks=[];mats=[];active=0;
+ if(!blank){
+ eventNew('陈同学','同学间起外号，谈话后再了解相处情况。',shift(day,-1),day,day);
+ eventNew('林同学','请假返校，约定确认作业补交安排。',shift(day,-4),shift(day,-1),'');
+ mats=[{name:'班会活动汇总表',due:shift(day,1),uploaded:true,done:false},{name:'本周值日安排表',due:shift(day,5),uploaded:false,done:false}];
+ }
+ render();if(blank) say('清空后不会自动产生提醒。可点“记一件事”或“记材料截止日”开始，随时恢复示例。');
+}
+function say(m){$('status').textContent=m}
+function nextDay(){day=shift(day,1);render();say('已模拟到'+label(day)+'。未办的回访和联络会保留，超过期限的事项会标明逾期。')}
+function tag(x,kind=''){return '<span class="tag '+kind+'">'+esc(x)+'</span>'}
+function btn(t,f,primary=false){return '<button type="button" class="'+(primary?'strong':'')+'" onclick="'+f+'">'+t+'</button>'}
+function row(t,h,a){return '<div class="item"><div><h3>'+esc(t)+'</h3><small>'+esc(h)+'</small></div><div class="btns">'+a+'</div></div>'}
+function empty(s){return '<div class="empty">'+esc(s)+'</div>'}
+function note(a,b){return '<div class="note"><div><b>从哪来</b>'+a+'</div><div><b>何时出现</b>'+b+'</div></div>'}
+function show(i){active=i;render();say(['只维护值日分工，打印后的检查结果不用录入。','点击“已回访”只完成这次回访，原事件仍保留。','请在微信或电话中实际联系家长，再回来登记结果。','材料已备好也可能还没交，确认提交后才撤下提醒。','同一事件可有两项跟进。两项办完后，还要由老师确认结案。'][i])}
+function render(){
+ const due=i=>tasks.filter(t=>t.type===i&&!t.done&&t.due<=day);
+ const open=mats.filter(m=>!m.done&&m.due<=shift(day,3));
+ const nums=[0,due(1).length,due(2).length,open.length,events.filter(e=>!e.closed).length];
+ $('date').innerHTML=label(day)+' · '+week(day)+'<small>今日工作</small>';
+ const hints=['按区域安排 · 导出 Excel 打印','谈话或辅导时约定的日期','老师明确安排的联络','今天、未来 3 天和已逾期','老师尚未确认结案'];
+ $('side').innerHTML='<div class="spread"><h3>今日要看</h3><small>按来源分组</small></div>'+title.map((t,i)=>'<button class="nav '+(active===i?'active':'')+'" aria-pressed="'+(active===i)+'" onclick="show('+i+')"><span class="n">0'+(i+1)+'</span><span><b>'+t+'</b><small>'+hints[i]+'</small></span>'+tag(i===0?'排班':nums[i]+(i===4?' 件':' 项'),nums[i]?'warn':'')+'</button>').join('')+'<div class="controls"><button class="flat" onclick="reset(true)">试试没有记录时</button><button class="flat" onclick="reset();say(\'已恢复初始示例。\')">恢复示例</button></div>';
+ let html='<div class="spread"><div><div class="key">提醒依据　/　0'+(active+1)+'</div><h2>'+title[active]+'</h2></div>'+tag('模拟日期 '+label(day))+'</div>';
+ if(active===0)html=renderDuty();
+ if(active===1||active===2){
+  const parent=active===2, what=parent?'联系':'回访';
+  html+=note(parent?'登记事件时勾选“联系家长”，指定日期。不会读取微信。':'登记谈话、辅导或事件时选“回访学生”，指定日期。','到期且尚未完成的事项。未接通可改期，逾期继续保留。');
+  function taskRow(t){
+    const e=events[t.event],i=tasks.indexOf(t);
+    return row(e.student+(parent?'的家长':''),label(t.due)+' · '+e.reason,tag(t.due===day?'今天':t.due<day?'逾期':'稍后',t.due<day?'warn':'')+btn(parent?'已联系':'已回访','finish('+i+')',true)+btn(parent?'未接通，明天再联络':'改到明天','later('+i+')'))
+  }
+  html+=due(active).sort((a,b)=>a.due.localeCompare(b.due)).map(taskRow).join('')||empty('没有已登记且到期的'+what+'任务。');
+  const laterList=tasks.filter(t=>t.type===active&&!t.done&&t.due>day);
+  if(laterList.length)html+='<h3 style="margin-top:18px">之后的安排</h3>'+laterList.map(taskRow).join('');
+  html+='<div class="bottom">本页只登记任务状态。实际'+what+'由老师完成。'+(parent?'未接通不算联系完成。':'回访完成后可在原事件中继续跟进。')+'</div>';
+ }
+ if(active===3){
+  html+=note('收到通知时，记下材料名称和截止日。已有日期的收集任务直接使用。','这里按截止前 3 天开始提醒。上传附件后仍保留，确认已提交才移出。');
+  const matRow=m=>{let i=mats.indexOf(m);return row(m.name,label(m.due)+' 截止 · '+(m.uploaded?'已备好，尚未交':'待准备'),tag(m.due<day?'逾期':m.due===day?'今天截止':'未提交',m.due<=day?'warn':'')+(m.uploaded?'':btn('标为已备好','ready('+i+')'))+btn('确认已提交','submitMat('+i+')',true))};
+  html+=open.map(matRow).join('')||empty('提醒期内没有已登记的待交材料。');
+  const laterM=mats.filter(m=>!m.done&&m.due>shift(day,3));
+  if(laterM.length)html+='<h3 style="margin-top:18px">尚未到提醒期</h3>'+laterM.map(matRow).join('');
+  html+='<div class="bottom">试着点“模拟到明天”，看看哪些材料开始提醒。提前 3 天为本次设计示例。</div>';
+ }
+ if(active===4){
+  html+=note('老师记录事件时选择“后续还要处理”。当场处理完的可以直接结案。','列出所有尚未结案的事件。跟进任务和原事件共用同一份记录。');
+  html+=events.map((e,i)=>{if(e.closed)return '';const todo=left(i);return row(e.student+' · '+e.reason,label(e.when)+' 登记 · '+(todo.length?todo.map(t=>title[t.type]+' '+label(t.due)).join('、'):'无待办，请核实是否可以结案'),todo.length?todo.map(t=>btn('去'+title[t.type],'show('+t.type+')')).join(''):btn('确认结案','closeEvent('+i+')',true))}).join('')||empty('没有登记为需要继续处理的事件。');
+  html+='<div class="bottom">完成联络或回访，只结束对应任务。老师确认事件解决后再结案。</div>';
+ }
+ const archive=[...tasks.filter(t=>t.done).map(t=>events[t.event].student+' · '+title[t.type]+'已完成'),...mats.filter(m=>m.done).map(m=>m.name+' · 已提交'),...events.filter(e=>e.closed).map(e=>e.student+' · '+e.reason+' · 已结案')];
+ if(active!==0&&archive.length)html+='<details class="quiet"><summary>查看已处理记录（'+archive.length+'）</summary><ul>'+archive.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul></details>';
+ $('right').innerHTML=html;
+}
+function finish(i){tasks[i].done=true;render();say('已移入处理记录。点击“跟进中的事件”核实是否需要结案。')}
+function later(i){tasks[i].due=shift(day,1);render();say('已改到明天。模拟到明天，即可再次看到这条提醒。')}
+function ready(i){mats[i].uploaded=true;render();say('材料已备好，还未确认提交，所以提醒仍在。')}
+function submitMat(i){mats[i].done=true;render();say('已登记为提交完成。本页不会向学校发送任何文件。')}
+function closeEvent(i){if(left(i).length)return;events[i].closed=true;render();say('事件已结案，仍可在下方查看已处理记录。')}
+function editor(mode){
+ const isMat=mode==='material';
+ $('right').innerHTML='<div class="spread"><h2>'+(isMat?'记材料截止日':'记一件事')+'</h2>'+btn('取消','render()')+'</div><form id="entry">'+(isMat?
+ '<fieldset><label for="what">材料名称</label><input type="text" id="what" maxlength="48" required value="班主任工作总结"></fieldset><fieldset><label for="dateDue">何时交</label><input type="date" id="dateDue" required value="'+shift(day,2)+'"></fieldset><div class="note">保存后，截止日前 3 天开始出现在“材料截止”。</div>':
+ '<fieldset><label for="student">涉及学生</label><select id="student"><option>张同学</option><option>林同学</option><option>许同学</option></select></fieldset><fieldset><label for="what">发生了什么，已经怎么处理？</label><input type="text" id="what" maxlength="80" required value="课间起争执，已分别谈话。"></fieldset><fieldset><b>接下来还要做什么？</b><div class="choice"><input id="cb1" type="checkbox" checked><label for="cb1">回访学生</label><input id="t1" aria-label="回访日期" type="date" required value="'+shift(day,1)+'"></div><div class="choice"><input id="cb2" type="checkbox" checked><label for="cb2">联系家长</label><input id="t2" aria-label="联络日期" type="date" required value="'+day+'"></div><div class="choice"><input type="checkbox" id="keep" checked disabled><label for="keep">后续还要处理，保留事件</label></div></fieldset>')+'<div class="formend spread"><small>仅在当前页面演示</small><button class="strong">保存并看工作台</button></div></form>';
+ if(!isMat)for(const n of [1,2])$('cb'+n).onchange=()=>{$('t'+n).disabled=!$('cb'+n).checked;const has=$('cb1').checked||$('cb2').checked;$('keep').disabled=has;if(has)$('keep').checked=true};
+ $('entry').onsubmit=ev=>{
+  ev.preventDefault();const text=$('what').value.trim();if(!text){$('what').focus();return}
+  if(isMat){mats.push({name:text,due:$('dateDue').value,uploaded:false,done:false});active=3;render();say('已登记截止日。无需再添加一遍待办。')}
+  else{const rev=$('cb1').checked?$('t1').value:'',par=$('cb2').checked?$('t2').value:'', keep=$('keep').checked;eventNew($('student').value,text,day,rev,par);events.at(-1).closed=!keep;active=4;render();say('已记录一次。'+(rev?'学生回访 '+label(rev)+'。':'')+(par?'联系家长 '+label(par)+'。':'')+(keep?'完成跟进后由老师结案。':'已当场结案。'))}
+ };
+ say(isMat?'模拟收到学校通知。填一次名称和日期，首页到期自动显示。':'一次登记可带出两条不同日期的行动。两项都取消勾选后，也可以选择当场结案。');
+}
+reset();
+</script></body></html>
