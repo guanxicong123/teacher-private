@@ -234,6 +234,97 @@ export interface TodoOverviewResponse {
   results: EventTodo[];
 }
 
+export interface ParentCollectionBatch {
+  id: string;
+  classroom: string;
+  name: string;
+  scenario: string;
+  due_date: string | null;
+  notes: string;
+  response_count: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ParentCollectionResponse {
+  id: string;
+  batch_id: string;
+  student: string;
+  student_detail: EventStudent;
+  source_sequence: string;
+  fill_person: string;
+  gender: string;
+  id_number: string;
+  birth_date_text: string;
+  registered_address: string;
+  current_address: string;
+  community: string;
+  father_name: string;
+  father_phone: string;
+  mother_name: string;
+  mother_phone: string;
+  primary_school_committee_experience: string;
+  committee_willingness: string;
+  allergy_history: string;
+  physical_restriction: string;
+  activity_eligible: string;
+  recent_infectious_disease: string;
+  family_structure: string;
+  only_child: string;
+  psychological_diagnosis: string;
+  psychological_follow_up: string;
+  nickname: string;
+  filled_at_source: string;
+  last_updated_source: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClassRole {
+  id: string;
+  classroom: string;
+  category: "committee" | "subject_rep" | "group_leader" | "dorm_leader" | "other";
+  category_display: string;
+  role_name: string;
+  student: string | null;
+  student_detail: EventStudent | null;
+  note: string;
+  order: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ItemPurchase {
+  id: string;
+  classroom: string;
+  name: string;
+  spec: string;
+  quantity: string;
+  purpose: string;
+  remark: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DutyAssignment {
+  id: string;
+  classroom: string;
+  weekday: number;
+  area: "classroom" | "public_area";
+  area_display: string;
+  task: string;
+  order: number;
+  students: string[];
+  student_details: EventStudent[];
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export const api = axios.create({ baseURL: "/api/", timeout: 20000 });
 let csrfToken = "";
 

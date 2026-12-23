@@ -1,0 +1,184 @@
+from io import BytesIO
+
+from django.conf import settings
+from openpyxl import load_workbook
+
+from .models import ClassRole, CourseEntry, DormBed, DutyAssignment, ItemPurchase, SeatingPlan
+
+
+TEMPLATE_PATH = settings.BASE_DIR / "templates" / "builtin" / "班务合集_模板.xlsx"
+
+WEEKDAY_COLUMNS = {1: "C", 2: "D", 3: "E", 4: "F", 5: "G", 7: "G"}
+
+DUTY_TASK_ROWS = {
+    "黑板": 4,
+    "课室扫+拖地（1-3组）": 5,
+    "课室扫+拖地（4-6组）": 6,
+    "走廊": 7,
+    "阳台走廊": 8,
+    "倒垃圾": 9,
+}
+
+CADRE_CELLS = {
+    "班长": "B2",
+    "生活委员": "D2",
+    "纪律委员": "B3",
+    "宣传委员": "D3",
+    "文艺委员": "B4",
+    "劳动委员": "D4",
+    "体育委员": "B5",
+    "语文科代表": "D5",
+    "电教/电器委员": "B6",
+    "数学科代表": "D6",
+    "英语科代表": "B7",
+    "道法科代表": "D7",
+    "历史科代表": "B8",
+    "地理科代表": "D8",
+    "生物科代表": "B9",
+    "美术科代表": "D9",
+    "音乐科代表": "B10",
+    "心理科代表": "D10",
+}
+
+SEAT_CELLS = [
+    "E3", "G13",
+    "C5", "E5", "G5", "H5", "J5", "K5", "M5", "O5",
+    "C6", "E6", "G6", "H6", "J6", "K6", "M6", "O6",
+    "C7", "E7", "G7", "H7", "J7", "K7", "M7", "O7",
+    "C8", "E8", "G8", "H8", "J8", "K8", "M8", "O8",
+    "C9", "E9", "G9", "H9", "J9", "K9", "M9", "O9",
+    "C10", "E10", "G10", "H10", "J10", "K10", "M10", "O10",
+]
+
+COURSE_PERIOD_ROWS = {
+    "早读": 4,
+    "1": 5,
+    "2": 6,
+    "3": 7,
+    "4": 9,
+    "5": 11,
+    "6": 12,
+    "7": 13,
+    "8": 14,
+    "晚修1": 15,
+    "晚修2": 16,
+    "晚修3": 17,
+}
+COURSE_WEEKDAY_COLUMNS = {1: "D", 2: "E", 3: "F", 4: "G", 5: "H"}
+
+DORM_BED_CELLS = {
+    "1": "C12",
+    "2": "C11",
+    "3": "C9",
+    "4": "C8",
+    "5": "C6",
+    "6": "C5",
+    "7": "G12",
+    "8": "G11",
+    "9": "G9",
+    "10": "G8",
+    "11": "G6",
+    "12": "G5",
+}
+
+
+def _student_name(assignment):
+    return "、".join(
+        student.name for student in assignment.students.all()
+    )
+
+
+def fill_duty_sheet(ws, classroom):
+    labor = ClassRole.objects.filter(
+        classroom=classroom, role_name__icontains="劳动委员"
+    ).first()
+    if labor and labor.student:
+        ws["B2"] = labor.student.name
+    for assignment in DutyAssignment.objects.filter(classroom=classroom).prefetch_related(
+        "students"
+    ):
+        column = WEEKDAY_COLUMNS.get(assignment.weekday)
+        if not column:
+            continue
+        name = _student_name(assignment)
+        if assignment.area == DutyAssignment.Area.PUBLIC_AREA:
+            ws[f"{column}10"] = name
+            continue
+        row = DUTY_TASK_ROWS.get(assignment.task)
+        if row and name:
+            ws[f"{column}{row}"] = name
+
+
+def fill_cadre_sheet(ws, classroom):
+    for role in ClassRole.objects.filter(classroom=classroom):
+        cell = CADRE_CELLS.get(role.role_name)
+        if cell and role.student:
+            ws[cell] = role.student.name
+
+
+def fill_items_sheet(ws, classroom):
+    items = list(ItemPurchase.objects.filter(classroom=classroom))[:5]
+    for index, item in enumerate(items, start=3):
+        ws[f"B{index}"] = item.name
+        ws[f"C{index}"] = item.spec
+        ws[f"D{index}"] = item.quantity
+        ws[f"E{index}"] = item.purpose
+
+
+def fill_seat_sheet(ws, classroom):
+    plan = SeatingPlan.objects.filter(classroom=classroom).first()
+    if not plan:
+        return
+    seats = list(plan.seats.select_related("student"))[: len(SEAT_CELLS)]
+    for cell, seat in zip(SEAT_CELLS, seats):
+        if seat.student:
+            ws[cell] = seat.student.name
+
+
+def fill_course_sheet(ws, classroom):
+    for entry in CourseEntry.objects.filter(classroom=classroom):
+        column = COURSE_WEEKDAY_COLUMNS.get(entry.weekday)
+        row = COURSE_PERIOD_ROWS.get(entry.period)
+        if not column or not row:
+            continue
+        text = entry.subject
+        if entry.teacher:
+            text = f"{text} {entry.teacher}"
+        ws[f"{column}{row}"] = text
+
+
+def fill_dorm_sheet(ws, classroom, room):
+    for bed in DormBed.objects.filter(classroom=classroom, room=room).select_related("student"):
+        cell = DORM_BED_CELLS.get(bed.bed_label)
+        if cell and bed.student:
+            ws[cell] = bed.student.name
+
+
+def export_class_affairs_sheet(classroom, sheet_name):
+    if not TEMPLATE_PATH.is_file():
+        raise FileNotFoundError("班务模板缺失，请先构建模板。")
+    workbook = load_workbook(TEMPLATE_PATH)
+    if sheet_name not in workbook.sheetnames:
+        workbook.close()
+        raise ValueError("不支持的班务导出表。")
+    ws = workbook[sheet_name]
+    if sheet_name == "值日表x2":
+        fill_duty_sheet(ws, classroom)
+    elif sheet_name == "班干部":
+        fill_cadre_sheet(ws, classroom)
+    elif sheet_name == "物品购置":
+        fill_items_sheet(ws, classroom)
+    elif sheet_name == "座位表x3":
+        fill_seat_sheet(ws, classroom)
+    elif sheet_name == "课程表X1":
+        fill_course_sheet(ws, classroom)
+    elif sheet_name in {"D502宿舍", "D507"}:
+        fill_dorm_sheet(ws, classroom, sheet_name[:4])
+    for name in list(workbook.sheetnames):
+        if name != sheet_name:
+            del workbook[name]
+    output = BytesIO()
+    workbook.save(output)
+    workbook.close()
+    output.seek(0)
+    return output

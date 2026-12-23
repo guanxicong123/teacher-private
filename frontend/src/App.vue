@@ -93,6 +93,12 @@ async function signOut() {
           <el-menu-item v-if="workspace.isAdmin" index="/todos"
             >待办事项</el-menu-item
           >
+          <el-menu-item v-if="workspace.isAdmin" index="/parent-info"
+            >家长信息</el-menu-item
+          >
+          <el-menu-item v-if="workspace.isAdmin" index="/class-affairs"
+            >班务管理</el-menu-item
+          >
         </el-menu>
         <div class="sidebar-bottom">
           <el-tag :type="workspace.isAdmin ? 'primary' : 'info'">

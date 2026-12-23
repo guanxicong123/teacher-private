@@ -666,3 +666,117 @@ test("attachments: upload, retry, rotate, preview, link record and direct whole-
   expect(rowPackage.suggestedFilename()).toMatch(/\.zip$/);
   expect(statSync(await rowPackage.path()).size).toBeGreaterThan(500);
 });
+
+test("parent info: create collection batch and edit one student response", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "家长信息" }).click();
+  await expect(page.getByRole("heading", { name: "家长信息", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "新建批次", exact: true }).click();
+  await page.getByLabel("批次名称", { exact: true }).fill("家长信息收集");
+  await page.getByRole("button", { name: "保存批次", exact: true }).click();
+  await expect(page.getByText("家长信息收集（0 条）").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "新增家长信息", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "家长信息" });
+  await dialog.locator("#parent-response-student").click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生甲" })
+    .first()
+    .click();
+  await dialog.locator("#parent-response-fill-person").fill("家长甲");
+  await dialog.locator("#parent-response-gender").fill("女");
+  await dialog.getByRole("button", { name: "保存家长信息", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("家长甲")).toBeVisible();
+  await expect(
+    page.locator(".el-table__body").getByText("事件学生甲", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("user");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-User-Password-852!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "家长信息" })).toHaveCount(0);
+  await page.goto("/parent-info");
+  await expect(page).toHaveURL(/classes$/);
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+});
+
+test("class affairs: maintain roles, items, duty roster and export original sheets", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "班务管理" }).click();
+  await expect(page.getByRole("heading", { name: "班务管理", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "新增岗位", exact: true }).click();
+  const roleDialog = page.getByRole("dialog", { name: "新增岗位" });
+  await roleDialog.locator("#role-name").fill("班长");
+  await roleDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(roleDialog).toHaveCount(0);
+  await expect(page.locator(".el-table__body").getByText("班长", { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "物品购置" }).click();
+  await page.getByRole("button", { name: "新增物品", exact: true }).click();
+  const itemDialog = page.getByRole("dialog", { name: "新增物品" });
+  await itemDialog.locator("#item-name").fill("拖把");
+  await itemDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(itemDialog).toHaveCount(0);
+  await expect(page.locator(".el-table__body").getByText("拖把", { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "值日排班" }).click();
+  await page.getByRole("button", { name: "新增排班", exact: true }).click();
+  const dutyDialog = page.getByRole("dialog", { name: "新增排班" });
+  await dutyDialog.locator("#duty-task").fill("黑板");
+  await dutyDialog
+    .locator("#duty-students")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生甲" })
+    .first()
+    .click();
+  await dutyDialog.getByRole("heading", { name: "新增排班" }).click();
+  await dutyDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dutyDialog).toHaveCount(0);
+  await expect(page.locator(".el-table__body").getByText("黑板", { exact: true })).toBeVisible();
+
+  const exportWait = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出值日表", exact: true }).click();
+  const download = await exportWait;
+  expect(download.suggestedFilename()).toContain("值日表x2");
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect(statSync(await download.path()).size).toBeGreaterThan(1000);
+
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("user");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-User-Password-852!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "班务管理" })).toHaveCount(0);
+  await page.goto("/class-affairs");
+  await expect(page).toHaveURL(/classes$/);
+});

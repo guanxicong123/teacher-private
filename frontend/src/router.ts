@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory } from "vue-router";
 import LoginPage from "./views/LoginPage.vue";
 import ClassesPage from "./views/ClassesPage.vue";
+import ClassAffairsPage from "./views/ClassAffairsPage.vue";
 import EventDetailPage from "./views/EventDetailPage.vue";
 import EventsPage from "./views/EventsPage.vue";
+import ParentInfoPage from "./views/ParentInfoPage.vue";
 import StudentsPage from "./views/StudentsPage.vue";
 import StudentHistoryPage from "./views/StudentHistoryPage.vue";
 import TodosPage from "./views/TodosPage.vue";
@@ -27,6 +29,16 @@ export const router = createRouter({
     {
       path: "/todos",
       component: TodosPage,
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: "/parent-info",
+      component: ParentInfoPage,
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: "/class-affairs",
+      component: ClassAffairsPage,
       meta: { requiresAdmin: true },
     },
     {

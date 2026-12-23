@@ -45,7 +45,7 @@ class PasswordChange(serializers.Serializer):
 
 
 class LoginThrottle(AnonRateThrottle):
-    rate = "10/min"
+    rate = "30/min"
 
 
 @method_decorator(never_cache, name="dispatch")

@@ -59,6 +59,8 @@ INSTALLED_APPS = [
     "apps.students",
     "apps.files",
     "apps.events",
+    "apps.parentinfo",
+    "apps.classaffairs",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
