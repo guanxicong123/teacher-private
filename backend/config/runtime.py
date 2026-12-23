@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 import secrets
+import socket
 import sqlite3
 import sys
 import threading
@@ -13,6 +14,23 @@ from datetime import datetime
 from pathlib import Path
 
 HTTP_PROBE = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def create_http_server(application, host, port):
+    from waitress import create_server
+
+    if os.name != "nt":
+        return create_server(application, host=host, port=port, threads=4)
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    listener = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind((host, port))
+        listener.listen(socket.SOMAXCONN)
+        return create_server(application, sockets=[listener], threads=4)
+    except Exception:
+        listener.close()
+        raise
 
 
 def backup_database(data_dir):
@@ -73,7 +91,6 @@ def serve(options):
     django.setup()
     from django.conf import settings
     from config.wsgi import application
-    from waitress import create_server
 
     lock = None
     instance_file = settings.DATA_DIR / "instance.json"
@@ -88,14 +105,16 @@ def serve(options):
         if lock[2]:
             for _ in range(30):
                 try:
-                    port = json.loads(instance_file.read_text(encoding="utf-8"))["port"]
-                    if isinstance(port, int) and 1 <= port <= 65535:
+                    port = int(
+                        json.loads(instance_file.read_text(encoding="utf-8"))["port"]
+                    )
+                    if 1 <= port <= 65535:
                         url = f"http://127.0.0.1:{port}/"
                         if is_running(url, allowed_host):
                             if not options.no_browser:
                                 webbrowser.open(url)
                             return
-                except (OSError, ValueError, KeyError):
+                except (OSError, ValueError, KeyError, TypeError):
                     pass
                 time.sleep(0.3)
             raise RuntimeError("已有实例正在启动，请稍后重试。")
@@ -105,11 +124,11 @@ def serve(options):
     host = options.host if options.mode == "server" else "127.0.0.1"
     port = 0 if options.check else options.port
     try:
-        server = create_server(application, host=host, port=port, threads=4)
+        server = create_http_server(application, host, port)
     except OSError:
         if options.mode != "desktop":
             raise
-        server = create_server(application, host=host, port=0, threads=4)
+        server = create_http_server(application, host, 0)
     probe_host = {"0.0.0.0": "127.0.0.1", "::": "::1", "*": "127.0.0.1"}.get(host, host)
     if ":" in probe_host:
         probe_host = f"[{probe_host.strip('[]')}]"
@@ -128,7 +147,7 @@ def serve(options):
             return
         if options.mode == "desktop":
             instance_file.write_text(
-                json.dumps({"port": server.effective_port}), encoding="utf-8"
+                json.dumps({"port": int(server.effective_port)}), encoding="utf-8"
             )
             if not options.no_browser:
                 webbrowser.open(url)
