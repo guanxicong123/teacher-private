@@ -8,7 +8,7 @@ from .attachment_views import (
     EventAttachmentPreview,
     EventAttachmentReorder,
 )
-from .export_views import ClassExportView, EventExportView
+from .export_views import EventExportView
 from .views import (
     ClassTodoListView,
     EventNotificationDetail,
@@ -55,7 +55,6 @@ urlpatterns = router.urls + [
         EventExportView.as_view(),
         name="event-export",
     ),
-    path("exports/", ClassExportView.as_view(), name="class-export"),
     path(
         "events/<uuid:event_id>/records/",
         EventRecordListCreate.as_view(),

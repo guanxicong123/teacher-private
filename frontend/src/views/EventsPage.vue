@@ -2,7 +2,6 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, vLoading } from "element-plus";
-import axios from "axios";
 import "element-plus/es/components/loading/style/css";
 import {
   api,
@@ -13,6 +12,7 @@ import {
   type Student,
 } from "../api";
 import { EVENT_STATUS_OPTIONS, EVENT_TYPE_OPTIONS, PERIOD_OPTIONS } from "../eventMeta";
+import { downloadEventPackage } from "../eventExport";
 import { useWorkspace } from "../store";
 
 const workspace = useWorkspace();
@@ -251,87 +251,15 @@ async function saveEvent() {
   }
 }
 
-const batchDialog = ref(false);
-const batchSelected = ref<string[]>([]);
-const batchExporting = ref("");
-const batchError = ref("");
+const exportingEventId = ref("");
 
-function openBatchExport() {
-  if (!events.value.length) return;
-  batchSelected.value = events.value.map((item) => item.id);
-  batchError.value = "";
-  batchDialog.value = true;
-}
-
-function batchFilename(header: unknown, fallback: string) {
-  if (typeof header !== "string") return fallback;
-  const utf8 = header.match(/filename\*\s*=\s*([^;]+)/i);
-  if (utf8) {
-    const value = utf8[1].trim().replace(/^"|"$/g, "");
-    const encoded = value.split("''").slice(1).join("''") || value;
-    try {
-      return decodeURIComponent(encoded);
-    } catch {
-      return encoded;
-    }
-  }
-  const plain = header.match(/filename\s*=\s*"?([^";]+)"?/i);
-  return plain ? plain[1] : fallback;
-}
-
-async function readableBatchError(error: unknown) {
-  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
-    try {
-      const parsed = JSON.parse(await error.response.data.text());
-      return parsed.message || "导出失败，请稍后重试。";
-    } catch {
-      return "导出失败，请稍后重试。";
-    }
-  }
-  return errorMessage(error);
-}
-
-async function runBatchExport(kind: "ledger_xlsx" | "full_zip") {
-  const classId = workspace.selectedId;
-  if (!classId || batchExporting.value) return;
-  if (!batchSelected.value.length) {
-    batchError.value = "请至少选择一个事件。";
-    return;
-  }
-  batchExporting.value = kind;
-  batchError.value = "";
+async function exportEventRow(row: EventSummary) {
+  if (exportingEventId.value) return;
+  exportingEventId.value = row.id;
   try {
-    const response = await api.post(
-      `classes/${classId}/exports/`,
-      { kind, event_ids: [...batchSelected.value] },
-      { responseType: "blob", timeout: 0 },
-    );
-    const filename = batchFilename(
-      response.headers["content-disposition"],
-      kind === "ledger_xlsx" ? "事件汇总台账.xlsx" : "事件材料包.zip",
-    );
-    const blob =
-      response.data instanceof Blob
-        ? response.data
-        : new Blob([response.data], {
-            type:
-              typeof response.headers["content-type"] === "string"
-                ? response.headers["content-type"]
-                : "application/octet-stream",
-          });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    ElMessage.success(`已生成：${filename}`);
-  } catch (error) {
-    batchError.value = await readableBatchError(error);
+    await downloadEventPackage(row.classroom, row.id);
   } finally {
-    batchExporting.value = "";
+    exportingEventId.value = "";
   }
 }
 </script>
@@ -349,14 +277,13 @@ async function runBatchExport(kind: "ledger_xlsx" | "full_zip") {
           }}
         </p>
       </div>
-      <div v-if="workspace.isAdmin" class="heading-actions">
-        <el-button :disabled="!events.length" @click="openBatchExport"
-          >导出班级材料</el-button
-        >
-        <el-button type="primary" :disabled="!canCreate" @click="openCreate"
-          >记录事件</el-button
-        >
-      </div>
+      <el-button
+        v-if="workspace.isAdmin"
+        type="primary"
+        :disabled="!canCreate"
+        @click="openCreate"
+        >记录事件</el-button
+      >
     </div>
 
     <el-alert
@@ -550,7 +477,8 @@ async function runBatchExport(kind: "ledger_xlsx" | "full_zip") {
               <el-button
                 link
                 type="primary"
-                @click="router.push({ path: `/events/${row.id}`, query: { export: '1' } })"
+                :loading="exportingEventId === row.id"
+                @click="exportEventRow(row)"
                 >导出</el-button
               >
             </template>
@@ -558,46 +486,6 @@ async function runBatchExport(kind: "ledger_xlsx" | "full_zip") {
         </el-table>
       </div>
     </el-card>
-
-    <el-dialog v-model="batchDialog" title="导出班级材料" width="620px">
-      <el-alert
-        v-if="batchError"
-        :title="batchError"
-        type="error"
-        :closable="false"
-        show-icon
-        class="batch-error"
-      />
-      <p class="muted">
-        勾选本班要导出的事件。汇总台账每个事件一行；材料包顶层包含汇总台账，并按事件编号和标题建立目录。多人事件只按事件出现一次。
-      </p>
-      <div class="batch-selection">
-        <el-checkbox-group v-model="batchSelected">
-          <el-checkbox
-            v-for="item in events"
-            :key="item.id"
-            :value="item.id"
-            >{{ item.event_number }} · {{ item.title }}（{{ item.attachment_count ?? 0 }} 份附件）</el-checkbox
-          >
-        </el-checkbox-group>
-      </div>
-      <div class="batch-actions">
-        <span class="muted">已选 {{ batchSelected.length }} / {{ events.length }} 个事件</span>
-        <el-button
-          :loading="batchExporting === 'ledger_xlsx'"
-          :disabled="Boolean(batchExporting) && batchExporting !== 'ledger_xlsx'"
-          @click="runBatchExport('ledger_xlsx')"
-          >导出汇总台账 XLSX</el-button
-        >
-        <el-button
-          type="primary"
-          :loading="batchExporting === 'full_zip'"
-          :disabled="Boolean(batchExporting) && batchExporting !== 'full_zip'"
-          @click="runBatchExport('full_zip')"
-          >导出多事件材料包 ZIP</el-button
-        >
-      </div>
-    </el-dialog>
 
     <el-dialog
       v-model="dialog"
@@ -787,44 +675,6 @@ async function runBatchExport(kind: "ledger_xlsx" | "full_zip") {
 }
 .date-with-unknown :deep(.el-date-editor) {
   flex: 1;
-}
-.heading-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.batch-error {
-  margin-bottom: 10px;
-}
-.batch-selection {
-  max-height: 260px;
-  overflow-y: auto;
-  margin: 12px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-}
-.batch-selection :deep(.el-checkbox-group) {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-.batch-selection :deep(.el-checkbox) {
-  height: auto;
-  margin-right: 0;
-  white-space: normal;
-  text-align: left;
-}
-.batch-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-.batch-actions .muted {
-  margin-right: auto;
 }
 @media (max-width: 1100px) {
   .filter-grid {

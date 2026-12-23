@@ -62,88 +62,20 @@ class ExportSelection:
     excluded_names: list
 
 
-def _parse_ids(raw, field):
-    if raw is None:
-        return None
-    if not isinstance(raw, list):
-        raise ExportSelectionError(f"{field} 必须是编号数组。")
-    result = []
-    for value in raw:
-        try:
-            identifier = uuid.UUID(str(value))
-        except (TypeError, ValueError) as exc:
-            raise ExportSelectionError(f"{field} 中包含无效编号。") from exc
-        if identifier not in result:
-            result.append(identifier)
-    return result
-
-
-def select_event_data(event, payload=None):
-    payload = payload or {}
-    keys = ("record_ids", "attachment_ids", "student_ids")
-    given = {key: _parse_ids(payload.get(key), key) for key in keys}
-    partial = any(value is not None for value in given.values())
-    records_all = sorted(event.records.all(), key=record_sort_key)
-    attachments_all = list(event.attachments.all())
-    students_all = sorted(
-        event.students.all(), key=lambda item: (item.student_number, str(item.id))
-    )
-    if not partial:
-        return ExportSelection(
-            event=event,
-            partial=False,
-            records=records_all,
-            attachments=attachments_all,
-            students=students_all,
-            notifications=list(event.notifications.all()),
-            todos=list(event.todos.all()),
-            excluded_names=[],
-        )
-    record_ids = set(given["record_ids"] or [])
-    attachment_ids = set(given["attachment_ids"] or [])
-    known_records = {record.id for record in records_all}
-    known_attachments = {attachment.id for attachment in attachments_all}
-    known_students = {student.id for student in students_all}
-    if not record_ids <= known_records:
-        raise ExportSelectionError("选定处理记录中有不属于本事件的记录。")
-    if not attachment_ids <= known_attachments:
-        raise ExportSelectionError("选定附件中有不属于本事件的附件。")
-    if given["student_ids"] is not None and not set(given["student_ids"]) <= known_students:
-        raise ExportSelectionError("选定学生中有不属于本事件参与学生的记录。")
-    records = [record for record in records_all if record.id in record_ids]
-    attachments = [
-        attachment for attachment in attachments_all if attachment.id in attachment_ids
-    ]
-    if given["student_ids"] is not None:
-        selected_student_ids = set(given["student_ids"])
-    else:
-        selected_student_ids = set()
-        for record in records:
-            selected_student_ids.update(student.id for student in record.students.all())
-        for attachment in attachments:
-            if attachment.student_id:
-                selected_student_ids.add(attachment.student_id)
-    students = [student for student in students_all if student.id in selected_student_ids]
-    excluded_names = [
-        student.name
-        for student in students_all
-        if student.id not in selected_student_ids
-    ]
+def select_event_data(event):
+    """Exports always contain the whole event; there is no partial selection."""
     return ExportSelection(
         event=event,
-        partial=True,
-        records=records,
-        attachments=attachments,
-        students=students,
-        notifications=[
-            notification
-            for notification in event.notifications.all()
-            if notification.student_id in selected_student_ids
-        ],
-        todos=[
-            todo for todo in event.todos.all() if todo.student_id in selected_student_ids
-        ],
-        excluded_names=excluded_names,
+        partial=False,
+        records=sorted(event.records.all(), key=record_sort_key),
+        attachments=list(event.attachments.all()),
+        students=sorted(
+            event.students.all(),
+            key=lambda item: (item.student_number, str(item.id)),
+        ),
+        notifications=list(event.notifications.all()),
+        todos=list(event.todos.all()),
+        excluded_names=[],
     )
 
 
@@ -381,10 +313,6 @@ def build_timeline_workbook(selection):
     _excel_header(ws, headers)
     for row_index, record in enumerate(selection.records, 4):
         notification = record.notification if record.notification_id else None
-        if selection.partial and notification and notification.student_id not in {
-            student.id for student in selection.students
-        }:
-            notification = None
         values = [
             record_date_label(record),
             record.get_period_display(),
@@ -399,6 +327,54 @@ def build_timeline_workbook(selection):
         for column, value in enumerate(values, 1):
             _set_cell(ws, row_index, column, value, wrap=True)
     _set_widths(ws, [14, 10, 14, 20, 34, 28, 14, 26, 15])
+
+    notification_sheet = workbook.create_sheet("通知对象")
+    notification_headers = ["学生", "关系", "状态", "沟通内容", "暂不通知原因", "计划日期"]
+    _workbook_title(
+        notification_sheet,
+        f"{event.event_number} {event.title} 通知对象",
+        len(notification_headers),
+    )
+    _excel_header(notification_sheet, notification_headers)
+    for row_index, notification in enumerate(selection.notifications, 4):
+        values = [
+            notification.student.name,
+            notification.get_relation_display(),
+            notification.get_state_display(),
+            notification.content,
+            notification.reason,
+            notification.scheduled_date.isoformat() if notification.scheduled_date else "",
+        ]
+        for column, value in enumerate(values, 1):
+            _set_cell(notification_sheet, row_index, column, value, wrap=True)
+    _set_widths(notification_sheet, [18, 12, 16, 40, 30, 15])
+
+    todo_sheet = workbook.create_sheet("待办事项")
+    todo_headers = ["待办事项", "备注", "关联学生", "关联通知", "截止日期", "完成状态"]
+    _workbook_title(
+        todo_sheet,
+        f"{event.event_number} {event.title} 待办事项",
+        len(todo_headers),
+    )
+    _excel_header(todo_sheet, todo_headers)
+    for row_index, todo in enumerate(selection.todos, 4):
+        notification_text = ""
+        if todo.notification_id:
+            notification = todo.notification
+            notification_text = (
+                f"{notification.student.name} · {notification.get_relation_display()}"
+            )
+        values = [
+            todo.title,
+            todo.note,
+            todo.student.name if todo.student_id else "",
+            notification_text,
+            todo.due_date.isoformat() if todo.due_date else "无期限",
+            "已完成" if todo.is_done else "待完成",
+        ]
+        for column, value in enumerate(values, 1):
+            _set_cell(todo_sheet, row_index, column, value, wrap=True)
+    _set_widths(todo_sheet, [30, 32, 18, 24, 15, 12])
     return _workbook_bytes(workbook)
 
 
@@ -694,114 +670,16 @@ def _verify_zip(stream, expected_count):
     stream.seek(0)
 
 
-def create_event_export(event, kind, payload=None):
-    selection = select_event_data(event, payload)
-    base = event_basename(event, selection.partial, selection.excluded_names)
-    plain_base = event_basename(event, False, selection.excluded_names)
-    if kind == "attachments_zip":
-        _event_attachments_for_validation(selection)
-        stream = tempfile.TemporaryFile()
-        try:
-            with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
-                for attachment in selection.attachments:
-                    target = attachment_path(attachment.file.relative_path)
-                    zf.write(
-                        target,
-                        arcname=package_filename(attachment, selection.excluded_names),
-                    )
-            _verify_zip(stream, len(selection.attachments))
-        except Exception:
-            stream.close()
-            raise
-        label = "选定附件" if selection.partial else "全部附件"
-        return stream, f"{plain_base}_{label}.zip", ZIP_MIME
-    if kind == "report_docx":
-        _event_attachments_for_validation(selection)
-        return (
-            _new_document_stream(build_report_docx, selection),
-            f"{base}_事件情况说明.docx",
-            DOCX_MIME,
-        )
-    if kind == "timeline_xlsx":
-        _event_attachments_for_validation(selection)
-        return (
-            _new_document_stream(build_timeline_workbook, selection),
-            f"{base}_事件处理时间线.xlsx",
-            XLSX_MIME,
-        )
-    if kind == "catalog_xlsx":
-        _event_attachments_for_validation(selection)
-        return (
-            _new_document_stream(build_catalog_workbook, selection),
-            f"{base}_附件目录.xlsx",
-            XLSX_MIME,
-        )
-    if kind == "full_zip":
-        _event_attachments_for_validation(selection)
-        stream = tempfile.TemporaryFile()
-        try:
-            with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
-                expected = _write_event_package(zf, selection)
-            _verify_zip(stream, expected)
-        except Exception:
-            stream.close()
-            raise
-        label = "选定材料" if selection.partial else "完整材料"
-        return stream, f"{plain_base}_{label}.zip", ZIP_MIME
-    raise ExportSelectionError("不支持的导出类型。")
-
-
-def _load_events_for_export(classroom, raw_event_ids):
-    ids = _parse_ids(raw_event_ids, "event_ids")
-    if not ids:
-        raise ExportSelectionError("请至少选择一个事件。")
-    events = list(
-        Event.objects.filter(classroom=classroom, id__in=ids)
-        .select_related("classroom")
-        .prefetch_related(
-            "students",
-            "records__students",
-            "records__notification__student",
-            "records__attachments",
-            "notifications__student",
-            "todos__student",
-            "attachments__file",
-            "attachments__student",
-            "attachments__records__students",
-        )
-    )
-    if len(events) != len(ids):
-        raise ExportSelectionError("选定事件中包含不属于当前班级的事件。")
-    by_id = {event.id: event for event in events}
-    ordered = [by_id[identifier] for identifier in ids]
-    return ordered
-
-
-def create_class_export(classroom, kind, raw_event_ids):
-    events = _load_events_for_export(classroom, raw_event_ids)
-    selections = [select_event_data(event) for event in events]
-    today = timezone.localdate().isoformat()
-    class_name = sanitize_filename(classroom.name, 40)
-    if kind == "ledger_xlsx":
-        data = build_ledger_workbook(events)
-        return _new_stream(data), f"{class_name}_{today}_事件汇总台账.xlsx", XLSX_MIME
-    if kind == "full_zip":
-        for selection in selections:
-            validate_attachments(selection.attachments)
-        stream = tempfile.TemporaryFile()
-        expected_count = 1
-        try:
-            with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
-                zf.writestr("00_事件汇总台账.xlsx", build_ledger_workbook(events))
-                for selection in selections:
-                    event = selection.event
-                    folder = sanitize_filename(
-                        f"{event.event_number}_{event.title}", 85
-                    )
-                    expected_count += _write_event_package(zf, selection, folder + "/")
-            _verify_zip(stream, expected_count)
-        except Exception:
-            stream.close()
-            raise
-        return stream, f"{class_name}_{today}_事件材料包.zip", ZIP_MIME
-    raise ExportSelectionError("不支持的班级导出类型。")
+def create_event_export(event):
+    """Build one complete package: all records, notifications, todos and originals."""
+    selection = select_event_data(event)
+    validate_attachments(selection.attachments)
+    stream = tempfile.TemporaryFile()
+    try:
+        with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
+            expected = _write_event_package(zf, selection)
+        _verify_zip(stream, expected)
+    except Exception:
+        stream.close()
+        raise
+    return stream, f"{event_basename(event)}_完整材料.zip", ZIP_MIME

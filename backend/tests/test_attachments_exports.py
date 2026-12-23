@@ -376,7 +376,7 @@ def settings_root():
     return settings.DATA_DIR
 
 
-def test_exports_full_docx_xlsx_zip_and_scoped_redaction(school):
+def test_export_whole_event_contains_records_notifications_todos_and_attachments(school):
     admin = as_user(school["admin"])
     classroom = school["classroom"]
     a1, a2 = school["a1"], school["a2"]
@@ -453,60 +453,17 @@ def test_exports_full_docx_xlsx_zip_and_scoped_redaction(school):
     numbers = [r.json()["number"] for r in (up1, up2, up3, up4, up5)]
     assert numbers == ["A001", "A002", "A003", "A004", "A005"]
 
-    report = admin.post(
-        f"{base}exports/", {"kind": "report_docx"}, content_type="application/json"
-    )
-    assert report.status_code == 200, getattr(report, "data", report.content[:200])
-    docx_bytes = response_bytes(report)
-    text = docx_text(docx_bytes)
-    for expected in [event["event_number"], "甲同学", "乙同学", "与甲同学谈话", "A001", "A004"]:
-        assert expected in text
-    assert "事件情况说明" in text
-    timeline_response = admin.post(
-        f"{base}exports/", {"kind": "timeline_xlsx"}, content_type="application/json"
-    )
-    assert timeline_response.status_code == 200
-    workbook = load_workbook(io.BytesIO(response_bytes(timeline_response)))
-    ws = workbook["处理时间线"]
-    assert ws.cell(3, 1).value == "日期"
-    assert ws.cell(4, 3).value == "学生谈话"
-    assert ws.cell(4, 9).value == "A001、A003"
-    assert ws.cell(5, 7).value == "已通知"
-    timeline_text = "\n".join(
-        str(value)
-        for row in ws.iter_rows(values_only=True)
-        for value in row
-        if value is not None
-    )
-    assert "乙同学" in timeline_text
-    catalog_response = admin.post(
-        f"{base}exports/", {"kind": "catalog_xlsx"}, content_type="application/json"
-    )
-    assert catalog_response.status_code == 200
-    catalog = load_workbook(io.BytesIO(response_bytes(catalog_response)))["材料目录"]
-    assert catalog.cell(3, 1).value == "附件编号"
-    assert catalog.cell(4, 1).value == "A001"
-    assert catalog.cell(4, 10).hyperlink is not None
-    relative = catalog.cell(4, 10).hyperlink.target
-    assert relative == "04_%E5%AD%A6%E7%94%9F%E8%B0%88%E8%AF%9D%E8%AE%B0%E5%BD%95/A001_%E8%B0%88%E8%AF%9D%E7%8E%B0%E5%9C%BA.png"
-    assert not relative.startswith("/")
-
-    attachments_zip_response = admin.post(
-        f"{base}exports/", {"kind": "attachments_zip"}, content_type="application/json"
-    )
-    assert attachments_zip_response.status_code == 200
-    attachments_names = zip_names(response_bytes(attachments_zip_response))
-    assert len(attachments_names) == 5
-    assert attachments_names[0] == "A001_谈话现场.png"
-
-    full_response = admin.post(
-        f"{base}exports/", {"kind": "full_zip"}, content_type="application/json"
-    )
-    assert full_response.status_code == 200
-    full_bytes = response_bytes(full_response)
+    response = admin.post(f"{base}exports/", {}, content_type="application/json")
+    assert response.status_code == 200, response.content[:200]
+    assert "完整材料" in unquote(response["Content-Disposition"])
+    full_bytes = response_bytes(response)
     names = zip_names(full_bytes)
     assert len(names) == 8
-    assert {"00_事件材料目录.xlsx", "01_事件情况及处理经过.docx", "02_事件处理时间线.xlsx"} <= set(names)
+    assert {
+        "00_事件材料目录.xlsx",
+        "01_事件情况及处理经过.docx",
+        "02_事件处理时间线.xlsx",
+    } <= set(names)
     assert "03_学生自述材料/A004_学生自述.png" in names
     assert "04_学生谈话记录/A001_谈话现场.png" in names
     assert "08_录音材料/A003_谈话录音.mp3" in names
@@ -516,75 +473,83 @@ def test_exports_full_docx_xlsx_zip_and_scoped_redaction(school):
         assert archive.read("04_学生谈话记录/A001_谈话现场.png") == image
         assert archive.read("05_家长沟通材料/A002_家长沟通.pdf") == pdf
         assert archive.read("03_学生自述材料/A004_学生自述.png") == statement
+        inner_doc = docx_text(archive.read("01_事件情况及处理经过.docx"))
+        for expected in [
+            event["event_number"],
+            "甲同学",
+            "乙同学",
+            "与甲同学谈话",
+            "向乙同学的母亲说明情况",
+            "已电话告知乙同学的母亲。",
+            "关注两人相处",
+            "A001",
+            "A004",
+        ]:
+            assert expected in inner_doc
+        inner_workbook = load_workbook(
+            io.BytesIO(archive.read("02_事件处理时间线.xlsx"))
+        )
+        assert inner_workbook.sheetnames == ["处理时间线", "通知对象", "待办事项"]
+        timeline = inner_workbook["处理时间线"]
+        assert timeline.cell(3, 1).value == "日期"
+        assert timeline.cell(4, 3).value == "学生谈话"
+        assert timeline.cell(4, 9).value == "A001、A003"
+        assert timeline.cell(5, 7).value == "已通知"
+        timeline_text = "\n".join(
+            str(value)
+            for row in timeline.iter_rows(values_only=True)
+            for value in row
+            if value is not None
+        )
+        assert "乙同学" in timeline_text
+        notification_sheet = inner_workbook["通知对象"]
+        assert notification_sheet.cell(3, 1).value == "学生"
+        assert notification_sheet.cell(4, 1).value == "乙同学"
+        assert notification_sheet.cell(4, 3).value == "已通知"
+        assert "已电话告知" in notification_sheet.cell(4, 4).value
+        todo_sheet = inner_workbook["待办事项"]
+        assert todo_sheet.cell(3, 1).value == "待办事项"
+        assert todo_sheet.cell(4, 1).value == "关注两人相处"
+        assert todo_sheet.cell(4, 5).value == "无期限"
+        assert todo_sheet.cell(4, 6).value == "待完成"
         inner_catalog = load_workbook(
             io.BytesIO(archive.read("00_事件材料目录.xlsx"))
         )["材料目录"]
         link_cells = [
-            inner_catalog.cell(row, 10).hyperlink.target
-            for row in range(4, 9)
+            inner_catalog.cell(row, 10).hyperlink.target for row in range(4, 9)
         ]
         decoded = [unquote(link) for link in link_cells]
         assert set(decoded) == {
             name for name in names if name[:2] not in {"00", "01", "02"}
         }
-        inner_doc = docx_text(archive.read("01_事件情况及处理经过.docx"))
-        assert "甲同学" in inner_doc and "乙同学" in inner_doc
+        assert all(not link.startswith("/") for link in link_cells)
 
-    selected_payload = {
-        "kind": "full_zip",
-        "record_ids": [talk["id"]],
-        "attachment_ids": [up1.json()["id"], up3.json()["id"]],
-        "student_ids": [str(a1.pk)],
-    }
-    scoped_response = admin.post(
-        f"{base}exports/", selected_payload, content_type="application/json"
-    )
-    assert scoped_response.status_code == 200
-    scoped_disposition = unquote(scoped_response["Content-Disposition"])
-    assert "选定材料" in scoped_disposition
-    assert "乙同学" not in scoped_disposition
-    scoped_bytes = response_bytes(scoped_response)
-    scoped_names = zip_names(scoped_bytes)
-    assert len(scoped_names) == 5
-    assert not any("A002" in name or "A004" in name or "A005" in name for name in scoped_names)
-    with zipfile.ZipFile(io.BytesIO(scoped_bytes)) as archive:
-        scoped_doc = docx_text(archive.read("01_事件情况及处理经过.docx"))
-        assert "选定材料" in scoped_doc
-        assert "乙同学" not in scoped_doc
-        assert "已排除人员" in scoped_doc
-        assert "与甲同学谈话" in scoped_doc
-        scoped_catalog = load_workbook(
-            io.BytesIO(archive.read("00_事件材料目录.xlsx"))
-        )["材料目录"]
-        assert scoped_catalog.max_row == 5
-        title = scoped_catalog.cell(1, 1).value
-        assert "选定材料" in title and "乙同学" not in title
-        scoped_timeline = load_workbook(
-            io.BytesIO(archive.read("02_事件处理时间线.xlsx"))
-        )["处理时间线"]
-        timeline_all = "\n".join(
-            str(value)
-            for row in scoped_timeline.iter_rows(values_only=True)
-            for value in row
-            if value is not None
-        )
-        assert "乙同学" not in timeline_all
-        assert "选定材料" in scoped_timeline.cell(1, 1).value
-    report_partial = admin.post(
+    # Even if a caller sends old selectors/kinds, the endpoint still returns the whole event.
+    ignored = admin.post(
         f"{base}exports/",
-        {"kind": "report_docx", "record_ids": [talk["id"]], "attachment_ids": [], "student_ids": [str(a1.pk)]},
+        {
+            "kind": "report_docx",
+            "record_ids": [talk["id"]],
+            "attachment_ids": [],
+            "student_ids": [str(a1.pk)],
+        },
         content_type="application/json",
     )
-    assert report_partial.status_code == 200
-    partial_text = docx_text(response_bytes(report_partial))
-    assert "选定材料" in partial_text and "乙同学" not in partial_text
-    bad_selection = admin.post(
-        f"{base}exports/",
-        {"kind": "report_docx", "record_ids": [str(school["other"].pk)]},
-        content_type="application/json",
+    assert ignored.status_code == 200
+    assert "完整材料" in unquote(ignored["Content-Disposition"])
+    ignored_bytes = response_bytes(ignored)
+    assert set(zip_names(ignored_bytes)) == set(names)
+    with zipfile.ZipFile(io.BytesIO(ignored_bytes)) as archive:
+        ignored_doc = docx_text(archive.read("01_事件情况及处理经过.docx"))
+        assert "甲同学" in ignored_doc and "乙同学" in ignored_doc
+    assert (
+        admin.post(
+            f"/api/classes/{classroom.pk}/exports/",
+            {"kind": "ledger_xlsx", "event_ids": [event["id"]]},
+            content_type="application/json",
+        ).status_code
+        == 404
     )
-    assert bad_selection.status_code == 400
-
 
 def test_export_integrity_missing_and_corrupt_are_explicit(school, settings):
     admin = as_user(school["admin"])
@@ -597,84 +562,20 @@ def test_export_integrity_missing_and_corrupt_are_explicit(school, settings):
     path = settings.DATA_DIR / "attachments" / attachment.file.relative_path
     original = path.read_bytes()
     path.unlink()
-    for kind in ("attachments_zip", "full_zip", "report_docx"):
-        response = admin.post(
-            f"{base}exports/", {"kind": kind}, content_type="application/json"
-        )
-        assert response.status_code == 409, (kind, response.status_code, response.content)
-        body = response.json()
-        assert "A001" in str(body["errors"]["attachments"])
-        assert "现场照片.png" in str(body["errors"]["attachments"])
+    response = admin.post(f"{base}exports/", {}, content_type="application/json")
+    assert response.status_code == 409, response.content
+    body = response.json()
+    assert "A001" in str(body["errors"]["attachments"])
+    assert "现场照片.png" in str(body["errors"]["attachments"])
     path.write_bytes(b"X" * len(original))
     corrupt = admin.post(
-        f"{base}exports/", {"kind": "full_zip"}, content_type="application/json"
+        f"{base}exports/", {}, content_type="application/json"
     )
     assert corrupt.status_code == 409
     assert "SHA-256" in str(corrupt.json()["errors"]["attachments"])
     path.write_bytes(original)
     restored = admin.post(
-        f"{base}exports/", {"kind": "full_zip"}, content_type="application/json"
+        f"{base}exports/", {}, content_type="application/json"
     )
     assert restored.status_code == 200
     assert len(zip_names(response_bytes(restored))) == 4
-
-
-def test_batch_exports_ledger_and_class_material_zip(school):
-    admin = as_user(school["admin"])
-    viewer = as_user(school["viewer"])
-    classroom = school["classroom"]
-    e1 = make_event(
-        admin,
-        classroom,
-        [school["a1"]],
-        title="无附件事件",
-        occurrence_date="2026-12-03",
-    )
-    e2 = make_event(
-        admin,
-        classroom,
-        [school["a1"], school["a2"]],
-        title="多人附件事件",
-        occurrence_date="2026-12-04",
-    )
-    base_path = f"/api/classes/{classroom.pk}/events/"
-    up = upload(admin, classroom, e2, "照片.png", b"batch-photo")
-    assert up.status_code == 201
-    class_url = f"/api/classes/{classroom.pk}/exports/"
-    ledger = admin.post(
-        class_url,
-        {"kind": "ledger_xlsx", "event_ids": [e1["id"], e2["id"], e1["id"]]},
-        content_type="application/json",
-    )
-    assert ledger.status_code == 200
-    wb = load_workbook(io.BytesIO(response_bytes(ledger)))
-    ws = wb["事件汇总台账"]
-    assert ws.cell(3, 1).value == "事件编号"
-    rows = [ws.cell(row, 6).value for row in (4, 5)]
-    assert rows == ["无附件事件", "多人附件事件"]
-    assert ws.cell(4, 12).value == 0
-    assert ws.cell(5, 12).value == 1
-    full = admin.post(
-        class_url,
-        {"kind": "full_zip", "event_ids": [e1["id"], e2["id"]]},
-        content_type="application/json",
-    )
-    assert full.status_code == 200
-    names = zip_names(response_bytes(full))
-    assert "00_事件汇总台账.xlsx" in names
-    folders = {name.split("/", 1)[0] for name in names if "/" in name}
-    assert len(folders) == 2
-    assert any(e1["event_number"] in folder for folder in folders)
-    assert any(e2["event_number"] in folder for folder in folders)
-    assert sum(name.endswith("01_事件情况及处理经过.docx") for name in names) == 2
-    assert sum(name.endswith(".png") for name in names) == 1
-    assert viewer.post(class_url, {"kind": "ledger_xlsx", "event_ids": [e1["id"]]}, content_type="application/json").status_code == 403
-    foreign = make_event(admin, school["other"], [school["outsider"]])
-    bad = admin.post(
-        class_url,
-        {"kind": "ledger_xlsx", "event_ids": [foreign["id"]]},
-        content_type="application/json",
-    )
-    assert bad.status_code == 400
-    empty = admin.post(class_url, {"kind": "ledger_xlsx", "event_ids": []}, content_type="application/json")
-    assert empty.status_code == 400

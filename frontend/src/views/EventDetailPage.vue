@@ -4,7 +4,6 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, vLoading } from "element-plus";
 import "element-plus/es/components/loading/style/css";
 import EventAttachmentsPanel from "../components/EventAttachmentsPanel.vue";
-import EventExportDialog from "../components/EventExportDialog.vue";
 import EventProcessDialog from "../components/EventProcessDialog.vue";
 import {
   api,
@@ -29,6 +28,7 @@ import {
   RELATION_OPTIONS,
   notificationStateType,
 } from "../eventMeta";
+import { downloadEventPackage } from "../eventExport";
 import { useWorkspace } from "../store";
 
 const workspace = useWorkspace();
@@ -49,7 +49,17 @@ const canWrite = computed(
 );
 const isClosed = computed(() => event.value?.status === "CLOSED");
 const attachmentsPanel = ref<InstanceType<typeof EventAttachmentsPanel> | null>(null);
-const exportDialog = ref(false);
+const exportingEvent = ref(false);
+
+async function exportWholeEvent() {
+  if (!event.value || exportingEvent.value) return;
+  exportingEvent.value = true;
+  try {
+    await downloadEventPackage(event.value.classroom, event.value.id);
+  } finally {
+    exportingEvent.value = false;
+  }
+}
 
 async function loadEvent() {
   const classId = workspace.selectedId;
@@ -81,7 +91,6 @@ async function initialize() {
     if (!workspace.classes.length) await workspace.loadClasses();
     initialized.value = true;
     await loadEvent();
-    if (route.query.export === "1" && event.value) exportDialog.value = true;
   } catch (error) {
     if (!initialized.value) {
       loadError.value = errorMessage(error);
@@ -668,7 +677,9 @@ async function removeTodo(todo: EventTodo) {
           <el-button v-if="canWrite" @click="attachmentsPanel?.chooseFiles()"
             >上传附件</el-button
           >
-          <el-button @click="exportDialog = true">导出材料</el-button>
+          <el-button :loading="exportingEvent" @click="exportWholeEvent"
+            >导出整件事件</el-button
+          >
           <el-button v-if="canWrite && !isClosed" @click="openCloseDialog"
             >确认结案</el-button
           >
@@ -1415,12 +1426,6 @@ async function removeTodo(todo: EventTodo) {
         >
       </template>
     </el-dialog>
-
-    <EventExportDialog
-      v-if="event"
-      v-model="exportDialog"
-      :event="event"
-    />
 
     <EventProcessDialog
       v-model="completionDialog"

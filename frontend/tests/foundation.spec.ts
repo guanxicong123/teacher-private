@@ -540,7 +540,7 @@ test("layout keeps the top bar and sidebar fixed while only content scrolls", as
   expect(after.docScrollHeight).toBeLessThanOrEqual(after.windowHeight);
 });
 
-test("attachments: upload, retry, rotate, preview, link record and download exports", async ({
+test("attachments: upload, retry, rotate, preview, link record and direct whole-event export", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -642,44 +642,27 @@ test("attachments: upload, retry, rotate, preview, link record and download expo
   await expect(card1).toContainText("学生谈话");
   await expect(card1).toContainText("现场照片.png");
 
-  await page.getByRole("button", { name: "导出材料", exact: true }).click();
-  const exportDialog = page.getByRole("dialog", { name: "导出材料" });
-  await expect(exportDialog).toBeVisible();
-  await expect(exportDialog).toContainText("处理记录 1 条");
-  await expect(exportDialog).toContainText("附件 3 份");
-  const zipWait = page.waitForEvent("download");
-  await exportDialog
-    .getByRole("button", { name: "下载全部附件 ZIP", exact: true })
-    .click();
-  const zipDownload = await zipWait;
-  expect(zipDownload.suggestedFilename()).toContain("全部附件");
-  expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
-  expect(statSync(await zipDownload.path()).size).toBeGreaterThan(100);
-
-  const docxWait = page.waitForEvent("download");
-  await exportDialog
-    .getByRole("button", { name: "导出事件报告 DOCX", exact: true })
-    .click();
-  const docxDownload = await docxWait;
-  expect(docxDownload.suggestedFilename()).toMatch(/事件情况说明\.docx$/);
-  expect(statSync(await docxDownload.path()).size).toBeGreaterThan(500);
-
-  await exportDialog.getByText("选定材料：仅导出勾选范围", { exact: true }).click();
-  await expect(exportDialog.locator(".export-selection")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(exportDialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "导出材料", exact: true })).toHaveCount(0);
+  await expect(page.getByText("选定材料", { exact: true })).toHaveCount(0);
+  const exportWait = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出整件事件", exact: true }).click();
+  const packageDownload = await exportWait;
+  expect(packageDownload.suggestedFilename()).toContain("完整材料");
+  expect(packageDownload.suggestedFilename()).toMatch(/\.zip$/);
+  expect(statSync(await packageDownload.path()).size).toBeGreaterThan(500);
+  await expect(page.getByRole("dialog", { name: "导出材料" })).toHaveCount(0);
 
   await page.getByRole("menuitem", { name: "事件管理" }).click();
   await expect(page.getByRole("heading", { name: "事件管理", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "导出班级材料", exact: true }).click();
-  const batchDialog = page.getByRole("dialog", { name: "导出班级材料" });
-  await expect(batchDialog).toContainText("已选 1 / 1 个事件");
-  const ledgerWait = page.waitForEvent("download");
-  await batchDialog
-    .getByRole("button", { name: "导出汇总台账 XLSX", exact: true })
+  await expect(page.getByRole("button", { name: "导出班级材料", exact: true })).toHaveCount(0);
+  const rowExportWait = page.waitForEvent("download");
+  await page
+    .getByRole("row")
+    .filter({ hasText: "课间同学矛盾事件" })
+    .getByRole("button", { name: "导出", exact: true })
     .click();
-  const ledgerDownload = await ledgerWait;
-  expect(ledgerDownload.suggestedFilename()).toContain("事件汇总台账");
-  expect(ledgerDownload.suggestedFilename()).toMatch(/\.xlsx$/);
-  expect(statSync(await ledgerDownload.path()).size).toBeGreaterThan(500);
+  const rowPackage = await rowExportWait;
+  expect(rowPackage.suggestedFilename()).toContain("完整材料");
+  expect(rowPackage.suggestedFilename()).toMatch(/\.zip$/);
+  expect(statSync(await rowPackage.path()).size).toBeGreaterThan(500);
 });
