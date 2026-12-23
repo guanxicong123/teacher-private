@@ -9,3 +9,10 @@
 /backend/media/
 /backend/uploads/
 /backend/backups/
+/data/
+/.pytest_cache/
+**/.pytest_cache/
+**/*.egg-info/
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/.vite/

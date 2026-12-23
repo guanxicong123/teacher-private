@@ -1,0 +1,108 @@
+# 08 基座开发与运行
+
+当前基座使用同仓库 Vue 3 + TypeScript + Element Plus 与 Django 5.2 + DRF。开发时 Vite 代理 `/api/` 到 Django。发布时前端编译产物放入应用的 `web` 目录，由 WhiteNoise 提供资源，Django 提供页面入口与 API。
+
+## 已实现范围
+
+- 首次设置超级管理员和用户两个账号，密码采用 Django 密码校验与哈希。Windows 与开发模式通过首次设置页面创建，服务器通过交互命令创建。
+- 登录、退出、会话恢复与 CSRF 校验。未登录访问班级接口返回 401，用户修改班级返回 403。
+- 班级新增、查询、编辑、删除、归档和恢复。支持搜索、全局当前班级选择、刷新后恢复选择。
+- 用户只读访问班级标识、名称与归档状态。管理员备注由服务端过滤。班级修改和删除检查记录版本，过期提交返回 409。
+- 统一 HTTP 入口、数据库迁移、服务器 PostgreSQL 与单机 SQLite 配置、双版本出包接入。
+- Windows 启动器自动迁移、迁移前及每日首次启动的 SQLite 快照、回环地址监听、端口冲突回退、单实例入口和托盘退出。
+
+班级目前尚无学生和事件关联。后续新增关联模型时需扩展删除影响预览和关联保护，并保持归档后的业务只读要求。完整文件备份恢复、Office 模板及业务模块仍按需求实施。当前 SQLite 快照只覆盖基座数据库。
+
+## Windows 开发环境
+
+需要 Python 3.13、Node.js 22.12 以上和 npm。项目的 Python 版本与依赖范围由根目录 `pyproject.toml` 和 `.python-version` 指定，Python、npm 依赖分别使用已提交锁定文件安装。
+
+在项目根目录执行以下命令。
+
+```powershell
+uv venv --python 3.13 .venv
+uv pip sync backend/requirements-dev.txt
+npm --prefix frontend ci
+.\scripts\dev.ps1
+```
+
+浏览器打开 `http://127.0.0.1:5173`。首次设置页面要求填写两组不同用户名及各自密码，密码至少 10 位，采用框架内置的常见密码与相似度校验。账号设置完成后自动以管理员进入班级管理，系统初始班级列表为空。
+
+`dev.ps1` 管理两个开发进程，Ctrl+C 后清理子进程。日志位于 `data/dev-logs`。也可分别在两个终端运行以下命令。
+
+```powershell
+.venv\Scripts\python backend/start.py --mode development
+npm --prefix frontend run dev
+```
+
+开发数据默认保存在项目 `data` 目录。退出登录后页面清空账户与班级状态。密码忘记时，由实例维护人员在对应数据配置下运行 Django 的 `changepassword 用户名` 命令。
+
+## 接口约定
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| GET `/api/health/` | 数据库连接和应用标识检查 |
+| GET `/api/auth/session/` | 当前账号、CSRF token 和首次设置是否开放 |
+| POST `/api/auth/setup/` | 首次创建双账号，仅开发与单机模式开放，事务内一次性写入 |
+| POST `/api/auth/login/` | 用户名、密码登录，返回账户与轮换后的 CSRF token |
+| POST `/api/auth/logout/` | 销毁会话并返回新的 CSRF token |
+| GET `/api/classes/` | 分页班级列表，支持 `search` 和 `archived=true/false` |
+| POST `/api/classes/` | 管理员新增班级，字段为 `name`、可选 `description` |
+| GET `/api/classes/{id}/` | 读取班级详情，按角色返回字段 |
+| PATCH `/api/classes/{id}/` | 管理员修改名称、备注或归档状态，提交当前整数 `version` |
+| DELETE `/api/classes/{id}/` | 管理员删除班级，JSON 请求体提交当前 `version` |
+
+写请求携带 `X-CSRFToken`。前端先获取 session，再提交登录或首次设置，成功后使用新 token。状态修改统一依赖服务端角色校验。班级 ID 使用 UUID，学号等学生业务尚待后续模块接入。
+
+已归档班级须先提交 `archived=false` 和当前 `version` 恢复，再编辑名称或备注。删除前页面提示确认。冲突返回 409，老师刷新后核对当前记录再操作。
+
+## 双版本构建与运行
+
+统一入口沿用 [参数化出包手册](05-release.md)。Windows 构建环境需要已安装项目开发依赖和 Inno Setup 6，可用 `TA_ISCC` 指定 `ISCC.exe`。前端在同一批次中构建一次。
+
+```powershell
+.\scripts\release.ps1 -Target all -Version 0.1.1
+```
+
+服务器 ZIP 包含 Django 应用、迁移、前端产物、模板目录与服务端依赖锁。Windows EXE 包含 Python 运行时及应用，冻结入口默认选择 desktop 模式。构建过程使用隔离数据目录运行冻结程序 `--check`，失败则中止本次发布。
+
+单机版安装后，首次启动创建 `%LOCALAPPDATA%\TeacherAssistant\Data` 并打开浏览器。重复启动打开已有实例，浏览器关闭后可从托盘重新打开，托盘退出会停止服务。程序文件和数据目录分别管理。
+
+服务器运行前，维护人员在独立配置中设置以下变量。
+
+| 变量 | 配置内容 |
+| --- | --- |
+| `TA_MODE` | `server` |
+| `TA_DATA_DIR` | 独立持久化数据目录，必填 |
+| `TA_SECRET_KEY` | 独立生成并长期保留的 Django 密钥，必填 |
+| `TA_ALLOWED_HOSTS` | 允许访问的主机名，以逗号分隔 |
+| `TA_CSRF_TRUSTED_ORIGINS` | 实际 HTTPS 入口，多个以逗号分隔 |
+| `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`PGPASSWORD` | PostgreSQL 连接信息 |
+| `TA_HOST`、`TA_PORT` | 内部监听地址与端口，默认 `127.0.0.1:18680` |
+
+解压 ZIP 后安装 `requirements-server.txt`，随后在该应用目录运行以下命令。
+
+```powershell
+python manage.py migrate
+python manage.py initialize
+python start.py
+```
+
+服务器首次账号只能通过 `initialize` 交互设置，密码隐藏输入。服务器会话 Cookie 要求 HTTPS，正式访问由反向代理提供 HTTPS。服务托管、证书和运维策略见 [部署说明](04-deployment.md)。
+
+## 验证入口
+
+```powershell
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python backend/manage.py makemigrations --check --dry-run
+npm --prefix frontend run build
+npm --prefix frontend run test:e2e
+node scripts/test-plan.cjs
+.venv\Scripts\python backend/start.py --mode development --check
+```
+
+浏览器测试首次使用前执行 `npm --prefix frontend exec -- playwright install chromium`。测试自动创建隔离数据目录。生产构建会运行 `npm ci`，浏览器测试应在该步骤完成后执行。
+
+后端 10 项用例覆盖首次设置失败回滚、重复设置阻止、服务器初始化边界、登录退出、CSRF、用户字段过滤和越权、班级生命周期及过期提交。已分别在 SQLite 和 PostgreSQL 16 中执行。浏览器覆盖首次设置、建班编辑、班级切换、归档恢复、退出登录、只读展示及直接越权请求。两端业务打包与运行验证结果以本次交付记录为准。
+
+干净 Windows 电脑上的安装、覆盖升级、卸载重装及换机恢复仍需后续验收。事件模块 E01–E14 和学生 Excel 回导属于后续业务交付。

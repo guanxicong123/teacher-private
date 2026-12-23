@@ -1,0 +1,100 @@
+import { expect, test } from "@playwright/test";
+
+test("first setup, class lifecycle, persisted session and read-only account", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "设置工作账号" }),
+  ).toBeVisible();
+  await page.getByLabel("管理员用户名", { exact: true }).fill("teacher");
+  await page
+    .getByLabel("管理员密码", { exact: true })
+    .fill("Admin-Sample-629!");
+  await page
+    .getByLabel("确认管理员密码", { exact: true })
+    .fill("Admin-Sample-629!");
+  await page.getByLabel("用户账号用户名", { exact: true }).fill("viewer");
+  await page
+    .getByLabel("用户账号密码", { exact: true })
+    .fill("Viewer-Sample-852!");
+  await page
+    .getByLabel("确认用户账号密码", { exact: true })
+    .fill("Viewer-Sample-852!");
+  await page.getByRole("button", { name: "保存并进入系统" }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  await page.getByRole("button", { name: "新建班级" }).click();
+  await page.getByLabel("班级名称", { exact: true }).fill("测试一班");
+  await page.getByLabel("班级备注", { exact: true }).fill("仅管理员可见的备注");
+  await page.getByRole("button", { name: "保存班级" }).click();
+  await expect(
+    page.getByRole("heading", { name: "测试一班", level: 3 }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "新建班级" }).click();
+  await page.getByLabel("班级名称", { exact: true }).fill("测试二班");
+  await page.getByRole("button", { name: "保存班级" }).click();
+  await expect(
+    page.getByRole("heading", { name: "测试二班", level: 2 }),
+  ).toBeVisible();
+  const first = page
+    .locator(".class-card")
+    .filter({ has: page.getByRole("heading", { name: "测试一班" }) });
+  await first.getByRole("button", { name: "选择班级" }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "测试一班", level: 2 }),
+  ).toBeVisible();
+  await first.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+  await page.getByLabel("班级名称", { exact: true }).fill("测试一班改名");
+  await page.getByRole("button", { name: "保存班级" }).click();
+  await expect(
+    page.getByRole("heading", { name: "测试一班改名", level: 3 }),
+  ).toBeVisible();
+  const renamed = page
+    .locator(".class-card")
+    .filter({
+      has: page.getByRole("heading", { name: "测试一班改名", level: 3 }),
+    });
+  await renamed.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "归档", exact: true }).click();
+  await page.getByRole("button", { name: "确认", exact: true }).click();
+  await page.getByRole("tab", { name: "已归档" }).click();
+  await expect(renamed).toBeVisible();
+  await renamed.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "恢复", exact: true }).click();
+  await page.getByRole("button", { name: "确认", exact: true }).click();
+  await page.getByRole("tab", { name: "使用中" }).click();
+  await expect(renamed).toBeVisible();
+  await page.getByRole("button", { name: "退出登录" }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("viewer");
+  await page.getByLabel("密码", { exact: true }).fill("Viewer-Sample-852!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建班级" })).toHaveCount(0);
+  await expect(page.getByText("仅管理员可见的备注")).toHaveCount(0);
+  const rejected = await page.evaluate(async () => {
+    const session = await fetch("/api/auth/session/").then((response) =>
+      response.json(),
+    );
+    return fetch("/api/classes/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": session.csrf_token,
+      },
+      body: JSON.stringify({ name: "越权班级" }),
+    }).then((response) => response.status);
+  });
+  expect(rejected).toBe(403);
+  await page.screenshot({
+    path: "test-results/classes-user.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "退出登录" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/classes");
+  await expect(
+    page.getByRole("heading", { name: "登录工作空间" }),
+  ).toBeVisible();
+});

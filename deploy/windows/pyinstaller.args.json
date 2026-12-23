@@ -1,0 +1,8 @@
+[
+  "--collect-all", "rest_framework",
+  "--collect-all", "whitenoise",
+  "--collect-all", "pystray",
+  "--hidden-import", "waitress",
+  "--hidden-import", "PIL.Image",
+  "--hidden-import", "PIL.ImageDraw"
+]

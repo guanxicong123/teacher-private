@@ -1,0 +1,470 @@
+:root {
+  font-family: "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  color: #203b35;
+  background: #f5f6f2;
+  font-synthesis: none;
+  --el-color-primary: #206456;
+  --el-color-primary-light-3: #528f80;
+  --el-color-primary-light-5: #84b0a5;
+  --el-color-primary-light-9: #eef5f1;
+  --el-border-radius-base: 7px;
+  --el-font-size-base: 14px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+textarea {
+  font: inherit;
+}
+a {
+  color: inherit;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #cba861;
+  outline-offset: 3px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 38px;
+  border-radius: 9px;
+  background: #d9e6b9;
+  color: #245346;
+  font-family: serif;
+  font-size: 24px;
+}
+.eyebrow {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #637d73;
+  margin-bottom: 12px;
+}
+.login-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 43% 57%;
+}
+.login-intro {
+  background: #174f46;
+  color: #f9fbf4;
+  padding: 45px 12%;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.intro-copy {
+  margin: auto 0;
+  padding: 70px 0;
+}
+.intro-copy .eyebrow {
+  color: #bdd4c4;
+}
+.intro-copy h1 {
+  font-size: clamp(32px, 3.3vw, 54px);
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+}
+.intro-copy > p:last-child {
+  margin-top: 28px;
+  font-size: 16px;
+  color: #c8d9cc;
+  line-height: 1.9;
+}
+.intro-footer {
+  font-size: 13px;
+  color: #b1cdc2;
+}
+.login-panel {
+  padding: 50px 12%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fcfcf9;
+}
+.login-form {
+  width: 100%;
+  max-width: 400px;
+}
+.login-form h2 {
+  font-size: 29px;
+  font-weight: 600;
+}
+.form-description {
+  color: #6b7e75;
+  font-size: 14px;
+  line-height: 1.8;
+  margin: 13px 0 24px;
+}
+form label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin: 17px 0 8px;
+}
+form h3 {
+  font-size: 15px;
+  margin: 25px 0 8px;
+  color: #3b5a4d;
+}
+form .el-input {
+  --el-input-height: 42px;
+}
+.submit-button {
+  width: 100%;
+  margin-top: 28px;
+  height: 44px !important;
+}
+.form-error {
+  margin-top: 18px;
+}
+.workspace {
+  display: flex;
+  min-height: 100vh;
+}
+.sidebar {
+  width: 232px;
+  flex-shrink: 0;
+  background: #174f46;
+  color: #e8f0e8;
+  padding: 32px 20px;
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0 auto 0 0;
+}
+.sidebar .brand {
+  font-size: 17px;
+  gap: 9px;
+}
+.sidebar-section {
+  font-size: 12px;
+  color: #a6c2b4;
+  margin: 49px 14px 13px;
+}
+.nav-link {
+  padding: 13px 16px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  text-decoration: none;
+  background: #ffffff13;
+  border: 1px solid #ffffff17;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.nav-link > span {
+  font-size: 21px;
+}
+.sidebar-bottom {
+  margin-top: auto;
+  padding: 22px 12px 0;
+  border-top: 1px solid #ffffff20;
+  font-size: 13px;
+  color: #c2d7c9;
+}
+.role-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: #c5dba5;
+  border-radius: 100%;
+  margin-right: 9px;
+}
+.workspace-main {
+  margin-left: 232px;
+  flex: 1;
+  min-width: 0;
+}
+.topbar {
+  height: 82px;
+  background: #fcfcfa;
+  border-bottom: 1px solid #e2e7de;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 42px;
+  gap: 24px;
+}
+.class-switch,
+.account-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.class-switch label,
+.account-bar {
+  font-size: 13px;
+  color: #60796e;
+}
+.class-switch .el-select {
+  width: 218px;
+}
+.content {
+  max-width: 1450px;
+  padding: 43px 42px 60px;
+  margin: 0 auto;
+}
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 30px;
+}
+.page-heading h1 {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.page-description {
+  font-size: 14px;
+  color: #6b7e75;
+  margin-top: 12px;
+}
+.current-panel {
+  padding: 26px 30px;
+  min-height: 148px;
+  border: 1px solid #dbe5d5;
+  background: #edf2e7;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 12px;
+  gap: 25px;
+}
+.current-panel h2 {
+  font-size: 23px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.current-panel .eyebrow {
+  display: block;
+  margin-bottom: 9px;
+}
+.current-panel p {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #6a7b64;
+}
+.class-count {
+  font-size: 36px;
+  color: #356249;
+  white-space: nowrap;
+}
+.class-count small {
+  display: block;
+  font-size: 12px;
+  margin-top: 5px;
+  color: #6c7e65;
+}
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 30px;
+  gap: 24px;
+}
+.list-toolbar .el-tabs {
+  min-width: 210px;
+}
+.list-toolbar .el-tabs__header {
+  margin: 0;
+}
+.list-toolbar .el-tabs__nav-wrap:after {
+  height: 1px;
+  background: #dce3d8;
+}
+.search {
+  max-width: 260px;
+}
+.class-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 19px;
+  margin-top: 22px;
+  min-height: 160px;
+}
+.class-list > .el-empty {
+  grid-column: 1/-1;
+  padding: 65px 0;
+}
+.class-card {
+  padding: 23px;
+  background: #fff;
+  border: 1px solid #dde4d9;
+  border-radius: 11px;
+  min-width: 0;
+}
+.class-card.selected {
+  border-color: #7ea58a;
+  box-shadow: 0 0 0 1px #7ea58a14;
+}
+.class-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.class-symbol {
+  background: #f0f3eb;
+  color: #4e7255;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 46px;
+  border-radius: 9px;
+  font-size: 21px;
+  font-family: serif;
+}
+.class-card h3 {
+  font-size: 20px;
+  line-height: 1.5;
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.class-description {
+  font-size: 13px;
+  color: #7b877b;
+  margin: 9px 0 25px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 40px;
+}
+.card-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #edf0e8;
+  padding-top: 17px;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+}
+.connection-error {
+  max-width: 650px;
+  margin: 15vh auto;
+  padding: 30px;
+  line-height: 2;
+}
+.connection-error button {
+  margin-top: 20px;
+  padding: 8px 20px;
+}
+@media (max-width: 1050px) {
+  .sidebar {
+    width: 200px;
+  }
+  .workspace-main {
+    margin-left: 200px;
+  }
+  .content {
+    padding: 30px 24px;
+  }
+  .topbar {
+    padding: 0 24px;
+  }
+  .login-intro {
+    padding: 35px 9%;
+  }
+  .login-panel {
+    padding: 40px 10%;
+  }
+}
+@media (max-width: 700px) {
+  .login-shell {
+    grid-template-columns: 1fr;
+  }
+  .login-intro {
+    min-height: auto;
+    padding: 24px;
+  }
+  .intro-copy,
+  .intro-footer {
+    display: none;
+  }
+  .login-panel {
+    padding: 36px 24px;
+  }
+  .sidebar {
+    width: 72px;
+    padding: 25px 10px;
+  }
+  .sidebar .brand > span:last-child,
+  .sidebar-section,
+  .sidebar-bottom {
+    display: none;
+  }
+  .sidebar .brand {
+    justify-content: center;
+  }
+  .nav-link {
+    font-size: 0;
+    padding: 14px;
+    justify-content: center;
+    margin-top: 35px;
+  }
+  .nav-link > span {
+    font-size: 22px;
+  }
+  .workspace-main {
+    margin-left: 72px;
+  }
+  .topbar {
+    padding: 0 16px;
+    gap: 10px;
+  }
+  .class-switch {
+    gap: 8px;
+  }
+  .class-switch label {
+    display: none;
+  }
+  .class-switch .el-select {
+    width: 145px;
+  }
+  .account-bar {
+    gap: 4px;
+  }
+  .account-bar > span {
+    display: none;
+  }
+  .content {
+    padding: 28px 16px;
+  }
+  .current-panel {
+    padding: 22px;
+  }
+  .class-count {
+    font-size: 26px;
+  }
+  .list-toolbar {
+    gap: 15px;
+  }
+  .list-toolbar .el-tabs {
+    min-width: 150px;
+  }
+}
