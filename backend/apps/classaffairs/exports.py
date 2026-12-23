@@ -81,6 +81,22 @@ DORM_BED_CELLS = {
     "12": "G5",
 }
 
+CLEAN_WEEKDAY_OFFSETS = {1: 4, 2: 6, 3: 8, 4: 10, 5: 12, 7: 12}
+CLEAN_BLOCKS = [1, 16, 31]
+CLEAN_CLASSROOM_COLUMNS = {
+    "黑板": "B",
+    "扫地": "C",
+    "拖地": "D",
+    "走廊": "E",
+    "阳台走廊": "F",
+    "倒垃圾": "G",
+}
+CLEAN_PUBLIC_COLUMNS = {
+    "道路落叶打扫": "J",
+    "花坛、下水道垃圾清理": "L",
+    "倒垃圾、清洁工具摆放": "M",
+}
+
 
 def _student_name(assignment):
     return "、".join(
@@ -154,6 +170,28 @@ def fill_dorm_sheet(ws, classroom, room):
             ws[cell] = bed.student.name
 
 
+def fill_clean_attendance_sheet(ws, classroom):
+    for assignment in DutyAssignment.objects.filter(classroom=classroom).prefetch_related(
+        "students"
+    ):
+        offset = CLEAN_WEEKDAY_OFFSETS.get(assignment.weekday)
+        if not offset:
+            continue
+        name = _student_name(assignment)
+        if not name:
+            continue
+        if assignment.area == DutyAssignment.Area.PUBLIC_AREA:
+            column = CLEAN_PUBLIC_COLUMNS.get(assignment.task)
+            if not column:
+                continue
+        else:
+            column = CLEAN_CLASSROOM_COLUMNS.get(assignment.task)
+            if not column:
+                continue
+        for block in CLEAN_BLOCKS:
+            ws[f"{column}{block + offset}"] = name
+
+
 def export_class_affairs_sheet(classroom, sheet_name):
     if not TEMPLATE_PATH.is_file():
         raise FileNotFoundError("班务模板缺失，请先构建模板。")
@@ -174,6 +212,8 @@ def export_class_affairs_sheet(classroom, sheet_name):
         fill_course_sheet(ws, classroom)
     elif sheet_name in {"D502宿舍", "D507"}:
         fill_dorm_sheet(ws, classroom, sheet_name[:4])
+    elif sheet_name == "清洁考勤":
+        fill_clean_attendance_sheet(ws, classroom)
     for name in list(workbook.sheetnames):
         if name != sheet_name:
             del workbook[name]

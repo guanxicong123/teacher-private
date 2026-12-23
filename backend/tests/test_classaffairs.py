@@ -266,5 +266,11 @@ def test_class_affairs_original_template_export(school):
     dorm_wb = load_workbook(io.BytesIO(response_bytes(dorm_response)))["D502宿舍"]
     assert dorm_wb["C12"].value == "测试学生乙"
 
+    clean_response = admin.get(f"{base}exports/清洁考勤/")
+    assert clean_response.status_code == 200
+    clean_wb = load_workbook(io.BytesIO(response_bytes(clean_response)))["清洁考勤"]
+    assert clean_wb["B5"].value == "测试学生甲"
+    assert clean_wb["J7"].value == "测试学生乙"
+
     assert viewer.get(f"{base}exports/值日表x2/").status_code == 403
     assert admin.get(f"{base}exports/不存在/").status_code == 404
