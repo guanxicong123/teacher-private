@@ -32,7 +32,7 @@ for name in ["start.py", "manage.py"] + (["requirements-server.txt"] if server e
     shutil.copyfile(backend / name, stage / name)
 copy_tree(root / "frontend" / "dist", stage / "web",
           {".html",".js",".mjs",".css",".png",".webp",".jpg",".ico",".svg",".woff",".woff2",".ttf",".json",".wasm"})
-copy_tree(root / "templates" / "builtin", stage / "templates", {".xlsx",".docx",".json"})
+copy_tree(backend / "templates" / "builtin", stage / "templates" / "builtin", {".xlsx",".docx",".json"})
 for required in ("config/wsgi.py", "apps/__init__.py", "web/index.html", "start.py"):
     if not (stage / required).is_file():
         raise ValueError(f"Missing packaged input: {required}")
