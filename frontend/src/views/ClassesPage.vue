@@ -93,6 +93,14 @@ async function archive(item: Classroom) {
 
 async function remove(item: Classroom) {
   try {
+    if (item.student_count) {
+      await ElMessageBox.alert(
+        `“${item.name}”下仍有 ${item.student_count} 名学生，不能直接删除。请先到“学生花名册”移除学生，或将班级归档。`,
+        "无法删除班级",
+        { confirmButtonText: "知道了", type: "warning" },
+      );
+      return;
+    }
     await ElMessageBox.confirm(
       `确认删除“${item.name}”？删除后将从班级列表移除。`,
       "删除班级",

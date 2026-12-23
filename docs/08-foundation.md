@@ -2,7 +2,7 @@
 
 当前基座使用同仓库 Vue 3 + TypeScript + Element Plus 与 Django 5.2 + DRF。开发时 Vite 代理 `/api/` 到 Django。发布时前端编译产物放入应用的 `web` 目录，由 WhiteNoise 提供资源，Django 提供页面入口与 API。
 
-界面采用 Element Plus 默认主题，使用标准容器、菜单、卡片、表单和信息展示组件。项目样式仅补充页面布局与间距。
+界面采用 Element Plus 默认主题，使用标准容器、菜单、卡片、表单和信息展示组件。项目样式仅补充页面布局与间距。登录后的应用外壳固定为视口高度：顶部栏与侧边栏固定，仅中间 `.content` 区域独立纵向滚动（`overflow-y: auto`），避免整个页面随内容滚动。
 
 ## 已实现范围
 
@@ -10,10 +10,23 @@
 - 登录、退出、会话恢复与 CSRF 校验。未登录访问班级接口返回 401，用户修改班级返回 403。
 - 班级新增、查询、编辑、删除、归档和恢复。支持搜索、全局当前班级选择、刷新后恢复选择。
 - 用户只读访问班级标识、名称与归档状态。管理员备注由服务端过滤。班级修改和删除检查记录版本，过期提交返回 409。
+- 学生花名册按班级嵌套管理：保留文本学号（班内唯一）、姓名、走读/住宿/半走读和课间餐标记。管理员可新增、查询、编辑、删除；普通用户仅获得学号、姓名、住宿安排等白名单字段，课间餐标记、版本和时间不下发。归档班级的学生数据只读；学生修改和删除检查版本，返回 409 表示过期。
+- 班级存在学生时禁止删除并返回学生人数，页面引导先移除学生或归档；学生记录保留稳定 UUID，关联事件的学生不能直接删除。批量导入由数据初始化 skill 负责，不提供固定 Excel 解析页面。
+- 事件核心（仅超级管理员）：事件按班级年月日班内序号编号（`YYYYMMDD-XXX`，每天重置、不随编辑变化）；支持多选本班参与学生、发生日期/日期待核实、四段时段、11 个固定事件类型、优先级跟进标记。事件可修改、带版本删除、结案（可记处理结果）和重新开启，结案后仍可编辑。
+- 处理时间线支持 11 种固定记录类型及各自字段子集，按日期与上午/下午/晚上/时间不详排序，日期待核实记录单列在最后；记录可追加、编辑、删除，均检查版本，归档班级只读。
+- 通知按“事件 + 参与学生 + 关系（父亲/母亲/监护人/其他）”独立维护四种状态：待通知、暂不通知、已尝试联系、已通知；支持沟通内容、暂不通知原因、计划日期。设计划日期时自动生成/更新关联待办（不重复），标记已通知时完成该通知的未完成待办，不自动结案。
+- 待办为事件后续动作，支持手动新增、编辑、完成/重新打开、删除，无数量上限；没有日期的待办一直显示，日期可为今天/已逾期/未来。完成最后一条未完成待办且事件为跟进中时，响应标记 `all_todos_done` 并展示事件过程摘要，允许老师直接确认结案或进入事件详情；完成待办本身绝不自动结案，仍有未完成待办时也允许从详情手动结案并提示未完成数。
+- 事件列表支持姓名/学号/编号/标题/描述/处理内容/家长沟通内容搜索，及学生、类型、状态、发生日期范围、处理日期范围、日期待核实筛选；学生历史按事件和跨事件时间线查看，其他学生的单独谈话不会出现在该生时间线，全事件共用记录标注范围。
+- 事件管理、待办事项、学生历史入口仅超级管理员可见；普通用户对事件/待办/历史所有接口均返回 403，列表、详情、摘要都不下发。
+- 附件底座（0.4.0）：`apps.files.FileAsset` 存储原始名称、相对路径、扩展名、大小、SHA-256、MIME、类别与上传者；原件位于 `DATA_DIR/attachments/`，数据库存相对路径。支持 JPG/JPEG/PNG、PDF/DOC/DOCX/XLS/XLSX/PPT/PPTX、MP3/M4A/WAV、MP4；默认单文件上限 `TA_MAX_ATTACHMENT_BYTES`=50 MiB，线上 Nginx 通过 64 MiB multipart、300 秒读写超时。
+- 事件附件：`EventAttachment` 归属一个事件，事件内编号 `A001` 起；可关联多个处理记录，也可直接挂在事件上；区分事件原始材料/学生自述/其他并可指定参与学生。同一事件内相同 SHA-256 重复上传复用既有附件并补充关联，不重复保存；同名不同内容不覆盖。支持版本修改、旋转 0/90/180/270、排序、删除，删除时清理原件。上传、预览、下载、导出均只允许 SUPER_ADMIN，并校验事件所属班级；归档班级仍可读取/导出但不可上传、修改、删除、重排。
+- 附件查看：预览/下载由受控接口返回并带 `Content-Disposition`；支持 HTTP `Range` 206/416（音视频拖动播放），PDF 以同源允许的 iframe 内嵌预览，图片旋转只影响展示/导出副本，Office 文件显示信息和原件下载。逐文件上传进度、失败原因与重试互不影响，支持多选、拖入、粘贴剪贴板图片。
+- 材料导出（0.4.0）：单件支持 DOCX 情况说明、XLSX 处理时间线、XLSX 附件目录、全部附件 ZIP、完整材料 ZIP；完整包固定含 `00_事件材料目录.xlsx`、`01_事件情况及处理经过.docx`、`02_事件处理时间线.xlsx` 及按来源/类别分类的 `03_…` 至 `11_…` 原件目录，目录在 Excel 中给出相对链接与“打开原件”。无附件仍可导出报告/时间线。
+- 范围与一致性：整件事件默认包含全部记录/通知/待办/附件；选定材料可分别勾选学生、处理记录、附件，导出文件名和文档标注“选定材料”，被排除学生姓名在生成文本、目录与文件名中脱敏，不属于范围的学生、通知、待办、记录、附件不进入内容。多事件支持 XLSX 汇总台账和 ZIP 台账+按事件目录材料，同一事件/原件只出现一次。导出前后核验每个选中原件存在、大小与 SHA-256 一致；缺失/损坏返回 409 和具体附件编号/文件名/原因，不报告完整成功。
 - 统一 HTTP 入口、数据库迁移、服务器 PostgreSQL 与单机 SQLite 配置、双版本出包接入。
 - Windows 启动器自动迁移、迁移前及每日首次启动的 SQLite 快照、回环地址监听、端口冲突回退、单实例入口和托盘退出。
 
-班级目前尚无学生和事件关联。后续新增关联模型时需扩展删除影响预览和关联保护，并保持归档后的业务只读要求。完整文件备份恢复、Office 模板及业务模块仍按需求实施。当前 SQLite 快照只覆盖基座数据库。
+花名册目前只包含基础身份和班务字段，尚无家长收集批次、成绩、座位、宿舍等。事件核心和附件/材料导出已可用；处理情况核对完整视图、跨事件筛选批量导出、Office 在线预览、自动备份/恢复仍未实现。后续新增关联模型时需扩展删除影响预览和关联保护，并保持归档后的业务只读要求。当前 SQLite 快照只覆盖基座数据库；开发阶段自动备份暂不实施，真实长期使用前补齐。
 
 ## Windows 开发环境
 
@@ -53,8 +66,27 @@ npm --prefix frontend run dev
 | GET `/api/classes/{id}/` | 读取班级详情，按角色返回字段 |
 | PATCH `/api/classes/{id}/` | 管理员修改名称、备注或归档状态，提交当前整数 `version` |
 | DELETE `/api/classes/{id}/` | 管理员删除班级，JSON 请求体提交当前 `version` |
+| GET `/api/classes/{class_id}/students/` | 当前班级花名册分页列表，支持 `search` 按姓名或学号查找 |
+| POST `/api/classes/{class_id}/students/` | 管理员新增学生，提交 `student_number`、`name`、`boarding`（`DAY`/`BOARDING`/`HALF_DAY`）、`snack_marker` |
+| GET `/api/classes/{class_id}/students/{student_id}/` | 读取当前班级的一名学生，按角色过滤字段 |
+| PATCH `/api/classes/{class_id}/students/{student_id}/` | 管理员修改姓名、学号、住宿或课间餐，提交当前整数 `version` |
+| DELETE `/api/classes/{class_id}/students/{student_id}/` | 管理员删除学生，JSON 请求体提交当前 `version` |
+| GET/POST `/api/classes/{class_id}/events/` | 管理员分页事件列表（含多条件筛选）/创建事件 |
+| GET/PATCH/DELETE `/api/classes/{class_id}/events/{event_id}/` | 事件详情（含参与学生、记录、通知、待办）/修改/带 version 删除 |
+| POST `/api/classes/{class_id}/events/{event_id}/close/`、`reopen/` | 结案（可带 outcome）/重新开启，均提交当前 version |
+| GET/POST `/api/classes/{class_id}/events/{event_id}/records/` | 时间线/追加处理记录；`records/{record_id}/` 支持 GET/PATCH/DELETE |
+| GET/POST `/api/classes/{class_id}/events/{event_id}/notifications/` | 四态通知列表/创建；`notifications/{id}/` 支持 PATCH/DELETE |
+| GET/POST `/api/classes/{class_id}/events/{event_id}/todos/` | 事件待办列表/新增；`todos/{todo_id}/` 支持 PATCH/DELETE，完成返回 `event_remaining_todos`、`all_todos_done` |
+| GET `/api/classes/{class_id}/todos/` | 当前班未完成待办总览，支持 `scope=all/today/overdue/undated/upcoming` |
+| GET `/api/classes/{class_id}/students/{student_id}/events/` | 学生按事件历史、跨事件时间线与统计（仅管理员） |
+| GET/POST `/api/classes/{class_id}/events/{event_id}/attachments/` | 管理员附件列表（可按 category/source/student/record 筛选）/ multipart 单文件上传（`file`、可选 `record_id`、`source`、`student`） |
+| PATCH/DELETE `/api/classes/{class_id}/events/{event_id}/attachments/{attachment_id}/` | 修改旋转、来源、指定学生、关联处理记录（带 version）/ 删除附件与原件 |
+| POST `/api/classes/{class_id}/events/{event_id}/attachments/reorder/` | 提交当前事件全部附件 ID 的完整顺序 |
+| GET `/api/classes/{class_id}/events/{event_id}/attachments/{attachment_id}/preview/`、`download/` | 管理员 inline 预览或附件下载，支持 `Range: bytes=…`（206/416）；缺失返回 404 |
+| POST `/api/classes/{class_id}/events/{event_id}/exports/` | `kind`=`report_docx`/`timeline_xlsx`/`catalog_xlsx`/`attachments_zip`/`full_zip`；可选 `record_ids`、`attachment_ids`、`student_ids` 生成选定材料 |
+| POST `/api/classes/{class_id}/exports/` | 班级多事件 `kind=ledger_xlsx` 或 `full_zip`，提交 `event_ids` |
 
-写请求携带 `X-CSRFToken`。前端先获取 session，再提交登录，成功后使用新 token。修改密码保留当前会话，其他会话在下次请求时重新登录。状态修改统一依赖服务端角色校验。班级 ID 使用 UUID，学号等学生业务尚待后续模块接入。
+学生路由嵌套在班级下，班级归属只取自 URL，不接受请求体改写；换用其他班级 ID 访问学生返回 404。`search` 只在当前班级内生效。写请求携带 `X-CSRFToken`，修改密码保留当前会话，其他会话在下次请求时重新登录，状态修改统一依赖服务端角色校验。教师/管理员的班级详情带有 `student_count`，普通用户不会收到该字段。
 
 已归档班级须先提交 `archived=false` 和当前 `version` 恢复，再编辑名称或备注。删除前页面提示确认。冲突返回 409，老师刷新后核对当前记录再操作。
 
@@ -104,7 +136,51 @@ node scripts/test-plan.cjs
 
 浏览器测试首次使用前执行 `npm --prefix frontend exec -- playwright install chromium`。测试自动创建隔离数据目录。生产构建会运行 `npm ci`，浏览器测试应在该步骤完成后执行。
 
-当前后端 20 项用例覆盖默认账号生成、已有账号及改后密码保留、登录退出、修改密码及会话、CSRF、用户字段过滤和越权、班级生命周期、过期提交、自定义监听与域名探活、Windows 端口独占、重复启动及独立出包检查。浏览器覆盖默认账号登录、两种角色修改密码及重新登录、建班编辑、班级切换、归档恢复、退出登录、只读展示及直接越权请求。
+当前后端 44 项用例覆盖默认账号、登录退出、改密及会话、CSRF、班级生命周期、学生 CRUD/唯一性/跨班/归档只读/版本冲突/删除保护、事件核心与通知/待办全流程，以及 0.4.0 新增附件：上传、SHA-256 去重、同名不覆盖、多记录关联、旋转/重排、Range 206/416、下载原件、跨班/普通用户/归档限制、校验失败原因、级联清理、原文完整性、DOCX/XLSX/ZIP 结构与相对链接、选定范围脱敏与排除、多事件台账/材料包、缺件损坏 409。浏览器 5 项流程覆盖原基座/花名册、事件全链路、普通用户隔离、小视口固定布局，以及附件多文件上传→失败重试→图片旋转预览→关联记录→ZIP/DOCX 下载→班级台账导出。
+
+### 0.2.1 花名册交付验证
+
+| 验证内容 | 结果 |
+| --- | --- |
+| SQLite 后端测试 | 26 项通过，覆盖走读/住宿/半走读 |
+| 服务器 PostgreSQL 15.20 | `students.0001_initial` 与 `students.0002_alter_student_boarding` 迁移成功；线上验证管理员学生增改、学号/姓名检索、重复学号拒绝、版本冲突 409、普通用户字段过滤与写入 403、有学生时删除班级 409 |
+| 真实花名册导入 | 线上导入用户提供的 49 行花名册并按源表核对；重复执行不新增、不更新。源表隐藏列中的“半走读”保留为 `HALF_DAY`，源表缺失的课间餐保持未标记 |
+| 线上 Chromium | 管理员和只读用户均显示 49 行、学号搜索准确；管理员可见课间餐标记和写操作，只读用户不可见；零 HTTP 错误 |
+| 前端 | TypeScript 检查与 Vite 生产构建通过 |
+| 学生接口 | 班级嵌套、字段过滤、版本冲突、归档只读、班级删除保护全部有自动化覆盖 |
+
+最新产物位于 `releases/production/0.2.1/all`（服务器 ZIP 与 Windows 安装包均已生成并通过发布清单校验）。阿里云在 2026-12-23 16:09 全新生成了 `admin` / `user` 与空学生表后升级至 0.2.1，并已导入用户提供的真实班级花名册用于功能验证；真实学生个人信息不写入源码和本文档。部署与备份记录另见交接文档。
+
+### 0.4.0 附件与材料导出验证
+
+| 验证内容 | 结果 |
+| --- | --- |
+| 本地后端 | 44 项通过（新增附件/导出 5 项）；`makemigrations --check` 无遗漏 |
+| 本地浏览器 | 5 项通过；新增真实文件上传/去重/坏格式失败、网络中断重试、图片右转与预览、PDF iframe、关联处理记录、全部附件 ZIP 和 DOCX 下载、选定材料 UI、班级台账下载 |
+| 本地前端 | `vue-tsc --noEmit` 与 Vite 生产构建通过 |
+| 线上升级 | 0.3.1 → 0.4.0：`files.0001_initial`、`events.0002_event_attachment_sequence_eventattachment` 成功；新旧账号、真实 717班49学生、虚构验证班11事件/25记录/13待办保留 |
+| 线上 API | 临时班/事件隔离验收：3 个文件上传与重复去重、非法扩展名400、Range206、原件下载、旋转/重排、搜索、DOCX/XLSX/附件ZIP/完整ZIP、选定范围脱敏、班级台账/材料包、普通用户403；验收后清理事件/学生/班级与原件 |
+| 线上 Chromium | 附件卡片与缩略图、预览对话框、导出对话框计数、下载完整材料 ZIP（约46KB，含00/01/02与原件目录）成功，零 HTTP 错误；原事件场景与固定布局回归通过 |
+| 产物 | `releases/production/0.4.0/all` 服务器 ZIP 与 Windows EXE 生成、manifest 校验一致，服务器已部署0.4.0；线上 `client_max_body_size 64m` 与300s超时已生效 |
+
+### 0.3.0 事件核心交付验证
+
+| 验证内容 | 结果 |
+| --- | --- |
+| SQLite 后端测试 | 39 项通过，其中事件核心新增 13 项 |
+| 浏览器 | 3 项流程通过，新增事件完整纵向流程与待办总览/过程摘要/结案引导/学生历史/普通用户隔离 |
+| 前端 | TypeScript 检查与 Vite 生产构建通过 |
+| 事件模型 | 四项表：事件、处理记录、通知对象、待办；事件编号、参与者、四态通知、类型记录字段子集、版本与归档只读均已测试 |
+| 发布 | `releases/production/0.3.0/all` 生成服务器 ZIP 与 Windows 安装包，并部署到线上验证 PostgreSQL 迁移、真实班级数据保留与接口/浏览器功能 |
+
+### 0.3.1 布局修复验证
+
+| 验证内容 | 结果 |
+| --- | --- |
+| 本地浏览器 | 4 项通过；新增布局回归在 1280×520 视口下确认 `.content.scrollHeight > clientHeight`，滚动内容后 `.topbar`、`.sidebar` 坐标与侧栏高度不变、`window.scrollY=0`、文档高度不超过视口、`content overflow-y=auto` |
+| 线上 Chromium | 访问虚构场景事件详情（1188px 内容区），滚动内容 `scrollTop 0→728`，顶栏/侧栏 top 仍为 0、侧栏高度 520px，页面文档不滚动 |
+| 数据与升级 | 0.3.0 → 0.3.1 无新增迁移，默认账号、真实 717班49学生、虚构验证班11事件/25记录/13待办均保留 |
+| 产物 | `releases/production/0.3.1/all` 服务器 ZIP 与 Windows EXE 生成，SHA-256/大小与 manifest 一致，已部署线上 |
 
 ### 0.1.5 默认账号交付验证
 

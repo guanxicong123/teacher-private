@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.2.1",
+  "entity": "student",
+  "entity_label": "学生花名册",
+  "scope": "classroom",
+  "match_keys": ["student_number"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN", "USER"],
+  "fields": [
+    {
+      "name": "student_number",
+      "label": "学号",
+      "type": "string",
+      "required": true,
+      "max_length": 64,
+      "trim": true,
+      "preserve_leading_zeros": true,
+      "unique_within": "classroom",
+      "notes": "文本字段；班内唯一；不同班级允许相同。"
+    },
+    {
+      "name": "name",
+      "label": "姓名",
+      "type": "string",
+      "required": true,
+      "max_length": 80,
+      "trim": true,
+      "allow_duplicates": true,
+      "notes": "允许同名；不用于唯一匹配。"
+    },
+    {
+      "name": "boarding",
+      "label": "走读/住宿/半走读",
+      "type": "enum",
+      "required": false,
+      "values": ["DAY", "BOARDING", "HALF_DAY"],
+      "labels": {
+        "DAY": "走读",
+        "BOARDING": "住宿",
+        "HALF_DAY": "半走读"
+      },
+      "default": "DAY",
+      "unknown_value_policy": "conflict_error",
+      "notes": "源表未知取值应作为冲突请老师确认，不要猜测。"
+    },
+    {
+      "name": "snack_marker",
+      "label": "课间餐标记",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "true_label": "已标记",
+      "false_label": "未标记",
+      "notes": "当前系统用布尔；源表没有该列时按未标记处理。后续是否改为可空三态待确认。"
+    }
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/students/",
+    "create": "POST /api/classes/{class_id}/students/",
+    "detail": "GET /api/classes/{class_id}/students/{student_id}/",
+    "update": "PATCH /api/classes/{class_id}/students/{student_id}/",
+    "delete": "DELETE /api/classes/{class_id}/students/{student_id}/",
+    "create_body": ["student_number", "name", "boarding", "snack_marker"],
+    "update_requires_version": true
+  },
+  "ignored_columns_example": ["性别", "家长姓名", "联系电话"],
+  "error_policy": "存在阻断错误时不提交整批；返回逐项 created/updated/unchanged/conflict/error 并给出原因。",
+  "changelog": [
+    {
+      "version": "1.0",
+      "system_version": "0.2.1",
+      "date": "2026-12-23",
+      "changes": [
+        "初始化学生花名册字段字典",
+        "boarding 增加 HALF_DAY（半走读）",
+        "记录课间餐当前为布尔、缺失按未标记的口径"
+      ]
+    }
+  ]
+}

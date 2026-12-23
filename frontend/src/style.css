@@ -4,6 +4,11 @@
   background: var(--el-bg-color-page);
   font-synthesis: none;
 }
+html,
+body,
+#app {
+  height: 100%;
+}
 * {
   box-sizing: border-box;
 }
@@ -24,11 +29,17 @@ h3 {
   font-size: 16px;
 }
 .workspace {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 .sidebar {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--el-bg-color);
   border-right: 1px solid var(--el-border-color);
 }
@@ -43,12 +54,17 @@ h3 {
 }
 .workspace-main {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  flex-direction: column;
 }
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+  flex-shrink: 0;
   background: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color);
 }
@@ -63,6 +79,11 @@ h3 {
   width: 220px;
 }
 .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px;
 }
 .page-heading,

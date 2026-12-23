@@ -12,6 +12,226 @@ export interface Classroom {
   archived: boolean;
   description?: string;
   version?: number;
+  student_count?: number;
+}
+
+export type Boarding = "DAY" | "BOARDING" | "HALF_DAY";
+
+export interface Student {
+  id: string;
+  classroom: string;
+  student_number: string;
+  name: string;
+  boarding: Boarding;
+  snack_marker?: boolean;
+  version?: number;
+}
+
+export type EventStatus = "OPEN" | "CLOSED";
+export type EventPeriod = "AM" | "PM" | "EVENING" | "UNKNOWN";
+export type EventType =
+  | "STUDENT_CONFLICT"
+  | "CLASS_DISCIPLINE"
+  | "DORM_DISCIPLINE"
+  | "ACCIDENT_INJURY"
+  | "STUDY_STATUS"
+  | "PSYCHOLOGICAL_CARE"
+  | "ATTENDANCE_ISSUE"
+  | "LOST_PROPERTY"
+  | "SAFETY_HEALTH"
+  | "HOME_SCHOOL"
+  | "OTHER";
+export type RecordType =
+  | "STUDENT_TALK"
+  | "PARENT_COMMUNICATION"
+  | "TEACHER_COMMUNICATION"
+  | "SCHOOL_REPORT"
+  | "ON_SITE_HANDLING"
+  | "EDUCATION_HANDLING"
+  | "STUDENT_STATEMENT"
+  | "PSYCHOLOGICAL_COUNSELING"
+  | "MEDICAL_HANDOVER"
+  | "FOLLOW_UP"
+  | "SUPPLEMENT";
+export type NotificationRelation = "FATHER" | "MOTHER" | "GUARDIAN" | "OTHER";
+export type NotificationState =
+  | "PENDING"
+  | "DEFERRED"
+  | "ATTEMPTED"
+  | "NOTIFIED";
+
+export interface EventStudent {
+  id: string;
+  student_number: string;
+  name: string;
+  boarding: Boarding;
+}
+
+export interface EventRecord {
+  id: string;
+  event_id: string;
+  event_number: string;
+  event_title: string;
+  record_type: RecordType;
+  record_type_display: string;
+  actual_date: string | null;
+  date_unknown: boolean;
+  period: EventPeriod;
+  period_display: string;
+  content: string;
+  feedback: string;
+  result: string;
+  next_step: string;
+  location: string;
+  counterpart: string;
+  channel: string;
+  participants_text: string;
+  measures: string;
+  linked_counseling: string;
+  continue_follow_up: boolean | null;
+  notification: string | null;
+  students: string[];
+  version: number;
+  created_at: string;
+  updated_at: string;
+  applies_scope?: "targeted" | "shared";
+}
+
+export interface EventNotification {
+  id: string;
+  event: string;
+  student: string;
+  student_detail: EventStudent;
+  relation: NotificationRelation;
+  relation_display: string;
+  state: NotificationState;
+  state_display: string;
+  content: string;
+  reason: string;
+  scheduled_date: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  event_remaining_todos?: number;
+  all_todos_done?: boolean;
+}
+
+export interface EventTodo {
+  id: string;
+  event_id: string;
+  event_number: string;
+  event_title: string;
+  student: string | null;
+  student_detail: EventStudent | null;
+  notification: string | null;
+  title: string;
+  note: string;
+  due_date: string | null;
+  is_done: boolean;
+  completed_at: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  event_remaining_todos?: number;
+  all_todos_done?: boolean;
+}
+
+export type AttachmentCategory = "image" | "document" | "audio" | "video";
+export type AttachmentSource =
+  | "EVENT"
+  | "STUDENT_STATEMENT"
+  | "OTHER";
+
+export interface AttachmentRecordBrief {
+  id: string;
+  record_type: RecordType;
+  record_type_display: string;
+  actual_date: string | null;
+  date_unknown: boolean;
+  period: EventPeriod;
+  period_display: string;
+  content: string;
+  students: string[];
+}
+
+export interface EventAttachment {
+  id: string;
+  event_id: string;
+  number: string;
+  original_name: string;
+  extension: string;
+  size: number;
+  sha256: string;
+  content_type: string;
+  category: AttachmentCategory;
+  source: AttachmentSource;
+  source_display: string;
+  student: string | null;
+  student_detail: EventStudent | null;
+  records: string[];
+  record_details: AttachmentRecordBrief[];
+  linked_student_ids: string[];
+  sort_order: number;
+  rotation: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  deduplicated?: boolean;
+}
+
+export interface EventSummary {
+  id: string;
+  classroom: string;
+  event_number: string;
+  title: string;
+  occurrence_date: string | null;
+  date_unknown: boolean;
+  occurrence_period: EventPeriod;
+  occurrence_period_display: string;
+  event_type: EventType;
+  event_type_display: string;
+  status: EventStatus;
+  status_display: string;
+  needs_follow_up: boolean;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  outcome: string;
+  students: EventStudent[];
+  record_count: number;
+  todo_count: number;
+  open_todo_count: number;
+  notification_count: number;
+  attachment_count: number;
+  latest_record: EventRecord | null;
+}
+
+export interface EventDetail extends EventSummary {
+  description: string;
+  location: string;
+  source: string;
+  records: EventRecord[];
+  notifications: EventNotification[];
+  todos: EventTodo[];
+  attachments: EventAttachment[];
+}
+
+export interface EventHistoryResponse {
+  student: EventStudent;
+  stats: {
+    event_count: number;
+    record_count: number;
+    type_counts: Record<string, number>;
+  };
+  events: EventSummary[];
+  timeline: EventRecord[];
+}
+
+export interface TodoOverviewResponse {
+  today: string;
+  count: number;
+  results: EventTodo[];
 }
 
 export const api = axios.create({ baseURL: "/api/", timeout: 20000 });

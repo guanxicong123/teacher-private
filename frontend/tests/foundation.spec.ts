@@ -1,8 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { statSync } from "node:fs";
+import { expect, test, type Locator, type Route } from "@playwright/test";
 
 test("default login, class lifecycle, password changes and read-only account", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
+  const unauthorizedResponses: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() === 401) unauthorizedResponses.push(response.url());
+  });
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "登录工作空间" }),
@@ -55,6 +61,51 @@ test("default login, class lifecycle, password changes and read-only account", a
   await page.getByRole("button", { name: "确认", exact: true }).click();
   await page.getByRole("tab", { name: "使用中" }).click();
   await expect(renamed).toBeVisible();
+
+  await page.getByRole("menuitem", { name: "学生花名册" }).click();
+  await expect(
+    page.getByRole("heading", { name: "学生花名册", level: 1 }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "新增学生", exact: true }).click();
+  await page.getByLabel("学号", { exact: true }).fill("00123");
+  await page.getByLabel("姓名", { exact: true }).fill("张三");
+  await page
+    .getByRole("dialog", { name: "新增学生" })
+    .getByText("半走读", { exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "新增学生" })
+    .locator(".el-switch")
+    .click();
+  await page.getByRole("button", { name: "保存学生", exact: true }).click();
+  const studentRow = page
+    .getByRole("row")
+    .filter({ hasText: "00123" });
+  await expect(studentRow).toContainText("张三");
+  await expect(studentRow).toContainText("半走读");
+  await expect(studentRow).toContainText("已标记");
+  await page.getByLabel("按姓名或学号搜索").fill("张");
+  await expect(studentRow).toBeVisible();
+  await page.getByLabel("按姓名或学号搜索").fill("不存在");
+  await expect(page.getByText("没有找到匹配的学生")).toBeVisible();
+  await page.getByLabel("按姓名或学号搜索").fill("");
+  await studentRow.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByLabel("姓名", { exact: true }).fill("张三丰");
+  await page.getByRole("button", { name: "保存学生", exact: true }).click();
+  await expect(studentRow).toContainText("张三丰");
+
+  await page.getByRole("menuitem", { name: "班级管理" }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  const protectedClass = page.locator(".class-card").filter({
+    has: page.getByRole("heading", { name: "测试一班改名", level: 3 }),
+  });
+  await protectedClass.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+  await expect(page.getByText("无法删除班级", { exact: true })).toBeVisible();
+  await expect(page.getByText(/仍有 1 名学生/)).toBeVisible();
+  await page.getByRole("button", { name: "知道了", exact: true }).click();
+  await expect(protectedClass).toBeVisible();
+
   await page.getByRole("button", { name: "修改密码", exact: true }).click();
   await page.getByLabel("原密码", { exact: true }).fill("admin123456");
   await page
@@ -75,6 +126,20 @@ test("default login, class lifecycle, password changes and read-only account", a
   await expect(page.getByText("用户 · 只读", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建班级" })).toHaveCount(0);
   await expect(page.getByText("仅管理员可见的备注")).toHaveCount(0);
+  await renamed.getByRole("button", { name: "选择班级", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "测试一班改名", level: 2 }),
+  ).toBeVisible();
+  await page.getByRole("menuitem", { name: "学生花名册" }).click();
+  await expect(page.getByRole("heading", { name: "学生花名册" })).toBeVisible();
+  const publicStudentRow = page.getByRole("row").filter({ hasText: "00123" });
+  await expect(publicStudentRow).toContainText("张三丰");
+  await expect(publicStudentRow).toContainText("半走读");
+  await expect(page.getByRole("button", { name: "新增学生" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "编辑", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("columnheader", { name: "课间餐" })).toHaveCount(0);
   const rejected = await page.evaluate(async () => {
     const session = await fetch("/api/auth/session/").then((response) =>
       response.json(),
@@ -89,6 +154,27 @@ test("default login, class lifecycle, password changes and read-only account", a
     }).then((response) => response.status);
   });
   expect(rejected).toBe(403);
+  const rejectedStudent = await page.evaluate(async () => {
+    const session = await fetch("/api/auth/session/").then((response) =>
+      response.json(),
+    );
+    const classes = await fetch("/api/classes/").then((response) =>
+      response.json(),
+    );
+    return fetch(`/api/classes/${classes.results[0].id}/students/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": session.csrf_token,
+      },
+      body: JSON.stringify({
+        student_number: "999",
+        name: "越权学生",
+        boarding: "DAY",
+      }),
+    }).then((response) => response.status);
+  });
+  expect(rejectedStudent).toBe(403);
   await page.screenshot({
     path: "test-results/classes-user.png",
     fullPage: true,
@@ -110,6 +196,7 @@ test("default login, class lifecycle, password changes and read-only account", a
   await expect(
     page.getByRole("heading", { name: "登录工作空间" }),
   ).toBeVisible();
+  expect(unauthorizedResponses).toEqual([]);
 });
 
 test("both roles can sign in again with their changed passwords", async ({
@@ -128,4 +215,471 @@ test("both roles can sign in again with their changed passwords", async ({
   await page.getByLabel("密码", { exact: true }).fill("New-User-Password-852!");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+});
+
+test("event core: register, timeline, four-state notification, todos and close guidance", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  async function chooseOption(text: string) {
+    await page
+      .locator(".el-select-dropdown__item:visible")
+      .filter({ hasText: text })
+      .first()
+      .click({ timeout: 5000 });
+  }
+  function selectRoot(dialog: Locator, inputId: string) {
+    return dialog
+      .locator(`.el-form-item:has(label[for="${inputId}"]) .el-select__wrapper`)
+      .first();
+  }
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+
+  await page.getByRole("button", { name: "新建班级" }).click();
+  await page.getByLabel("班级名称", { exact: true }).fill("事件测试班");
+  await page.getByRole("button", { name: "保存班级" }).click();
+  await expect(
+    page.getByRole("heading", { name: "事件测试班", level: 2 }),
+  ).toBeVisible();
+
+  const ids = await page.evaluate(async () => {
+    const session = await fetch("/api/auth/session/").then((response) =>
+      response.json(),
+    );
+    const classes = await fetch("/api/classes/").then((response) =>
+      response.json(),
+    );
+    const classroom = classes.results.find(
+      (item: { name: string }) => item.name === "事件测试班",
+    );
+    const headers = {
+      "Content-Type": "application/json",
+      "X-CSRFToken": session.csrf_token,
+    };
+    const first = await fetch(
+      `/api/classes/${classroom.id}/students/`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          student_number: "E001",
+          name: "事件学生甲",
+          boarding: "DAY",
+        }),
+      },
+    ).then((response) => response.json());
+    const second = await fetch(
+      `/api/classes/${classroom.id}/students/`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          student_number: "E002",
+          name: "事件学生乙",
+          boarding: "BOARDING",
+        }),
+      },
+    ).then((response) => response.json());
+    return { classId: classroom.id, first: first.id, second: second.id };
+  });
+  expect(ids.first).toBeTruthy();
+  expect(ids.second).toBeTruthy();
+
+  await page.getByRole("menuitem", { name: "事件管理" }).click();
+  await expect(
+    page.getByRole("heading", { name: "事件管理", level: 1 }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "记录事件", exact: true }).click();
+  const eventDialog = page.getByRole("dialog", { name: "登记事件" });
+  await eventDialog.locator("#event-title").fill("课间同学矛盾事件");
+  await eventDialog.getByText("日期待核实", { exact: true }).click();
+  await selectRoot(eventDialog, "event-period").click();
+  await chooseOption("下午");
+  await selectRoot(eventDialog, "event-type").click();
+  await chooseOption("同学矛盾");
+  await selectRoot(eventDialog, "event-students").click();
+  await chooseOption("事件学生甲（E001）");
+  await chooseOption("事件学生乙（E002）");
+  await eventDialog.getByRole("heading", { name: "登记事件" }).click();
+  await eventDialog
+    .locator("#event-description")
+    .fill("事件学生甲反映与事件学生乙发生争执，老师到场了解情况。");
+  await eventDialog.getByRole("button", { name: "保存事件", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "事件详情" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "课间同学矛盾事件", level: 2 }),
+  ).toBeVisible();
+  await expect(page.locator(".summary-card")).toContainText("跟进中");
+  await expect(page.locator(".summary-card")).toContainText("日期待核实");
+
+  await page
+    .getByRole("button", { name: "追加记录", exact: true })
+    .first()
+    .click();
+  const recordDialog = page.getByRole("dialog", { name: "追加处理记录" });
+  await recordDialog.getByText("日期待核实", { exact: true }).click();
+  await selectRoot(recordDialog, "record-students").click();
+  await chooseOption("事件学生甲（E001）");
+  await recordDialog.getByRole("heading", { name: "追加处理记录" }).click();
+  await recordDialog
+    .locator("#record-content")
+    .fill("老师与事件学生甲谈话，了解情况");
+  await recordDialog
+    .locator("#record-feedback")
+    .fill("学生愿意说明经过，并同意向同学道歉");
+  await recordDialog.getByRole("button", { name: "保存记录", exact: true }).click();
+  await expect(
+    page
+      .locator(".timeline-card")
+      .getByText("老师与事件学生甲谈话，了解情况", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "添加通知", exact: true }).click();
+  const notificationDialog = page.getByRole("dialog", { name: "添加通知对象" });
+  await selectRoot(notificationDialog, "notification-student").click();
+  await chooseOption("事件学生甲（E001）");
+  await notificationDialog
+    .locator("#notification-content")
+    .fill("尚未联系家长");
+  await notificationDialog
+    .getByRole("button", { name: "保存通知", exact: true })
+    .click();
+  const notificationItem = page
+    .locator(".side-item")
+    .filter({ hasText: "事件学生甲 · 父亲" });
+  await expect(notificationItem).toContainText("待通知");
+  await notificationItem
+    .getByRole("button", { name: "编辑", exact: true })
+    .click();
+  const editNotificationDialog = page.getByRole("dialog", {
+    name: "编辑通知对象",
+  });
+  await selectRoot(editNotificationDialog, "notification-state").click();
+  await chooseOption("已尝试联系");
+  await editNotificationDialog
+    .locator("#notification-content")
+    .fill("电话未接通，准备明天再联系");
+  await editNotificationDialog
+    .getByRole("button", { name: "保存通知", exact: true })
+    .click();
+  await expect(notificationItem).toContainText("已尝试联系");
+  await expect(notificationItem).toContainText("电话未接通，准备明天再联系");
+  await expect(page.locator(".summary-card")).toContainText("跟进中");
+
+  async function addTodo(title: string) {
+    await page.getByRole("button", { name: "新增待办", exact: true }).click();
+    const todoDialog = page.getByRole("dialog", { name: "新增待办" });
+    await todoDialog.locator("#todo-title").fill(title);
+    await todoDialog.getByRole("button", { name: "保存待办", exact: true }).click();
+    await expect(
+      page.locator(".side-item.todo-item").filter({ hasText: title }),
+    ).toContainText("无期限");
+  }
+  async function completeTodo(title: string) {
+    const item = page
+      .locator(".side-item.todo-item")
+      .filter({ hasText: title });
+    await item.getByRole("button", { name: "完成", exact: true }).click();
+  }
+
+  await addTodo("跟进家长反馈");
+  await addTodo("回访学生情况");
+  await page.getByRole("menuitem", { name: "待办事项" }).click();
+  await expect(
+    page.getByRole("heading", { name: "待办事项", level: 1 }),
+  ).toBeVisible();
+  const overviewTodo = page
+    .getByRole("row")
+    .filter({ hasText: "跟进家长反馈" });
+  await expect(overviewTodo).toContainText("无期限");
+  await overviewTodo.getByRole("button", { name: "完成", exact: true }).click();
+  await expect(overviewTodo).toHaveCount(0);
+  const otherOverviewTodo = page
+    .getByRole("row")
+    .filter({ hasText: "回访学生情况" });
+  await otherOverviewTodo
+    .getByRole("button", { name: "事件详情", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: "事件详情" })).toBeVisible();
+  await expect(
+    page.locator(".side-item.todo-item").filter({ hasText: "跟进家长反馈" }),
+  ).toContainText("已完成");
+  await expect(page.getByRole("dialog", { name: "待办已全部完成" })).toHaveCount(
+    0,
+  );
+  await completeTodo("回访学生情况");
+  let processDialog = page.getByRole("dialog", { name: "待办已全部完成" });
+  await expect(processDialog).toBeVisible();
+  await expect(processDialog).toContainText("老师与事件学生甲谈话，了解情况");
+  await expect(processDialog).toContainText("跟进家长反馈");
+  await processDialog
+    .getByRole("button", { name: "暂不结案，查看事件详情", exact: true })
+    .click();
+  await expect(processDialog).toHaveCount(0);
+  await expect(page.locator(".summary-card")).toContainText("跟进中");
+
+  await addTodo("最终复核");
+  await completeTodo("最终复核");
+  processDialog = page.getByRole("dialog", { name: "待办已全部完成" });
+  await expect(processDialog).toBeVisible();
+  await processDialog.getByLabel("处理结果").fill("已与家长确认，事件处理完毕");
+  await processDialog
+    .getByRole("button", { name: "直接结案", exact: true })
+    .click();
+  await expect(processDialog).toHaveCount(0);
+  await expect(page.locator(".summary-card")).toContainText("已结案");
+  await expect(page.locator(".summary-card")).toContainText(
+    "已与家长确认，事件处理完毕",
+  );
+
+  await page.getByRole("menuitem", { name: "学生花名册" }).click();
+  await expect(
+    page.getByRole("heading", { name: "学生花名册", level: 1 }),
+  ).toBeVisible();
+  const studentRow = page.getByRole("row").filter({ hasText: "E001" });
+  await studentRow.getByRole("button", { name: "事件历史", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "学生历史事件", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText("课间同学矛盾事件")).toBeVisible();
+  await page.getByText("按时间", { exact: true }).click();
+  await expect(
+    page.getByText("老师与事件学生甲谈话，了解情况"),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("user");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-User-Password-852!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "事件管理" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "待办事项" })).toHaveCount(0);
+  await page.goto("/events");
+  await expect(page).toHaveURL(/classes$/);
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+});
+
+test("layout keeps the top bar and sidebar fixed while only content scrolls", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "事件管理" }).click();
+  await expect(page.getByRole("heading", { name: "事件管理", level: 1 })).toBeVisible();
+  const eventRow = page.getByRole("row").filter({ hasText: "课间同学矛盾事件" });
+  await expect(eventRow).toBeVisible();
+  await eventRow.getByRole("button", { name: "查看详情", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "事件详情" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "课间同学矛盾事件", level: 2 }),
+  ).toBeVisible();
+
+  await page.evaluate(() => {
+    const content = document.querySelector<HTMLElement>(".content");
+    if (content) content.scrollTop = 0;
+  });
+  await page.waitForFunction(() => {
+    const content = document.querySelector<HTMLElement>(".content");
+    return Boolean(content && content.scrollHeight > content.clientHeight + 80);
+  });
+  const measure = () =>
+    page.evaluate(() => {
+      const topbar = document.querySelector<HTMLElement>(".topbar")!;
+      const sidebar = document.querySelector<HTMLElement>(".sidebar")!;
+      const content = document.querySelector<HTMLElement>(".content")!;
+      const topRect = topbar.getBoundingClientRect();
+      const sideRect = sidebar.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        topTop: topRect.top,
+        sideTop: sideRect.top,
+        sideHeight: sideRect.height,
+        contentTop: contentRect.top,
+        contentScrollTop: content.scrollTop,
+        contentScrollHeight: content.scrollHeight,
+        contentClientHeight: content.clientHeight,
+        docScrollHeight: document.documentElement.scrollHeight,
+        windowHeight: window.innerHeight,
+        windowScrollY: window.scrollY,
+        contentOverflowY: getComputedStyle(content).overflowY,
+      };
+    });
+  const before = await measure();
+  expect(before.contentScrollHeight).toBeGreaterThan(before.contentClientHeight + 80);
+  expect(before.contentOverflowY).toBe("auto");
+  expect(before.docScrollHeight).toBeLessThanOrEqual(before.windowHeight);
+  expect(before.contentScrollTop).toBe(0);
+
+  await page.evaluate(() => {
+    const content = document.querySelector<HTMLElement>(".content")!;
+    content.scrollTop = content.scrollHeight;
+  });
+  await page.waitForTimeout(100);
+  const after = await measure();
+  expect(after.contentScrollTop).toBeGreaterThan(0);
+  expect(after.windowScrollY).toBe(0);
+  expect(after.topTop).toBe(before.topTop);
+  expect(after.sideTop).toBe(before.sideTop);
+  expect(after.sideHeight).toBe(before.sideHeight);
+  expect(after.contentTop).toBe(before.contentTop);
+  expect(after.docScrollHeight).toBeLessThanOrEqual(after.windowHeight);
+});
+
+test("attachments: upload, retry, rotate, preview, link record and download exports", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n7sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "事件管理" }).click();
+  await expect(page.getByRole("heading", { name: "事件管理", level: 1 })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "课间同学矛盾事件" });
+  await row.getByRole("button", { name: "查看详情", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "事件详情" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "课间同学矛盾事件", level: 2 }),
+  ).toBeVisible();
+
+  const fileInput = page.locator(".attachments-card input[type=file]");
+  await fileInput.setInputFiles([
+    { name: "现场照片.png", mimeType: "image/png", buffer: png },
+    {
+      name: "家长沟通.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
+    },
+  ]);
+  await expect(page.locator(".attachment-item")).toHaveCount(2, { timeout: 15000 });
+  const card1 = page.locator('.attachment-item[data-attachment-number="A001"]');
+  const card2 = page.locator('.attachment-item[data-attachment-number="A002"]');
+  await expect(card1).toContainText("现场照片.png");
+  await expect(card2).toContainText("家长沟通.pdf");
+  await expect(card1.locator("img")).toBeVisible();
+
+  await fileInput.setInputFiles([
+    { name: "程序.exe", mimeType: "application/octet-stream", buffer: Buffer.from("bad") },
+  ]);
+  const badEntry = page.locator(".upload-entry").filter({ hasText: "程序.exe" });
+  await expect(badEntry).toContainText("失败");
+  await expect(badEntry).toContainText("不支持该附件格式");
+  await expect(badEntry.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+
+  let aborted = false;
+  const routePattern = "**/attachments/";
+  const abortFirst = async (route: Route) => {
+    if (route.request().method() === "POST" && !aborted) {
+      aborted = true;
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  };
+  await page.route(routePattern, abortFirst);
+  await fileInput.setInputFiles([
+    {
+      name: "回访截图.png",
+      mimeType: "image/png",
+      buffer: Buffer.concat([png, Buffer.from("retry")]),
+    },
+  ]);
+  const retryEntry = page.locator(".upload-entry").filter({ hasText: "回访截图.png" });
+  await expect(retryEntry).toContainText("失败", { timeout: 10000 });
+  await page.unroute(routePattern, abortFirst);
+  await retryEntry.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(page.locator(".attachment-item")).toHaveCount(3, { timeout: 15000 });
+  const card3 = page.locator('.attachment-item[data-attachment-number="A003"]');
+  await expect(card3).toContainText("回访截图.png");
+
+  await card1.getByRole("button", { name: "右转", exact: true }).click();
+  await expect(card1.locator("img")).toHaveAttribute("style", /rotate\(90deg\)/, {
+    timeout: 10000,
+  });
+  await card1.getByRole("button", { name: "预览", exact: true }).click();
+  const previewDialog = page.getByRole("dialog", { name: /A001 现场照片\.png/ });
+  await expect(previewDialog).toBeVisible();
+  await expect(previewDialog.locator(".preview-image")).toHaveAttribute(
+    "style",
+    /rotate\(90deg\)/,
+  );
+  await page.keyboard.press("Escape");
+  await expect(previewDialog).toHaveCount(0);
+
+  await card2.getByRole("button", { name: "预览", exact: true }).click();
+  const pdfDialog = page.getByRole("dialog", { name: /A002 家长沟通\.pdf/ });
+  await expect(pdfDialog.locator("iframe.preview-pdf")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pdfDialog).toHaveCount(0);
+
+  await card1.getByRole("button", { name: "关联记录", exact: true }).click();
+  const linkDialog = page.getByRole("dialog", { name: "编辑附件关联" });
+  await linkDialog.locator(".record-checkbox").first().click();
+  await linkDialog.getByRole("button", { name: "保存关联", exact: true }).click();
+  await expect(linkDialog).toHaveCount(0);
+  await expect(card1).toContainText("学生谈话");
+  await expect(card1).toContainText("现场照片.png");
+
+  await page.getByRole("button", { name: "导出材料", exact: true }).click();
+  const exportDialog = page.getByRole("dialog", { name: "导出材料" });
+  await expect(exportDialog).toBeVisible();
+  await expect(exportDialog).toContainText("处理记录 1 条");
+  await expect(exportDialog).toContainText("附件 3 份");
+  const zipWait = page.waitForEvent("download");
+  await exportDialog
+    .getByRole("button", { name: "下载全部附件 ZIP", exact: true })
+    .click();
+  const zipDownload = await zipWait;
+  expect(zipDownload.suggestedFilename()).toContain("全部附件");
+  expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
+  expect(statSync(await zipDownload.path()).size).toBeGreaterThan(100);
+
+  const docxWait = page.waitForEvent("download");
+  await exportDialog
+    .getByRole("button", { name: "导出事件报告 DOCX", exact: true })
+    .click();
+  const docxDownload = await docxWait;
+  expect(docxDownload.suggestedFilename()).toMatch(/事件情况说明\.docx$/);
+  expect(statSync(await docxDownload.path()).size).toBeGreaterThan(500);
+
+  await exportDialog.getByText("选定材料：仅导出勾选范围", { exact: true }).click();
+  await expect(exportDialog.locator(".export-selection")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(exportDialog).toHaveCount(0);
+
+  await page.getByRole("menuitem", { name: "事件管理" }).click();
+  await expect(page.getByRole("heading", { name: "事件管理", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "导出班级材料", exact: true }).click();
+  const batchDialog = page.getByRole("dialog", { name: "导出班级材料" });
+  await expect(batchDialog).toContainText("已选 1 / 1 个事件");
+  const ledgerWait = page.waitForEvent("download");
+  await batchDialog
+    .getByRole("button", { name: "导出汇总台账 XLSX", exact: true })
+    .click();
+  const ledgerDownload = await ledgerWait;
+  expect(ledgerDownload.suggestedFilename()).toContain("事件汇总台账");
+  expect(ledgerDownload.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect(statSync(await ledgerDownload.path()).size).toBeGreaterThan(500);
 });

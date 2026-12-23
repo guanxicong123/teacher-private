@@ -1,0 +1,28 @@
+{
+  "skill": "teacher-assistant-data-init",
+  "skill_version": "1.0",
+  "system_version": "0.3.0",
+  "entities": [
+    {
+      "entity": "student",
+      "label": "学生花名册",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/student-roster.json",
+      "match_keys": ["student_number"]
+    },
+    {
+      "entity": "event",
+      "label": "事件记录",
+      "status": "draft",
+      "scope": "classroom",
+      "schema": "schemas/event.draft.json",
+      "match_keys": []
+    }
+  ],
+  "planned_entities": [
+    "dormitory",
+    "score"
+  ],
+  "note": "event 业务与 API 已在 0.3.0 上线，但事件编号目前由系统自动生成、创建接口尚无外部幂等键，因此初始化 schema 保持 draft，AI 不得用它自动重复导入。dormitory/score 尚无对应业务，不得臆造字段。新增可导入实体必须同时提供 status=ready 的 schema 文件。"
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TeacherAssistantDataInitEntitySchema",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "system_version",
+    "entity",
+    "entity_label",
+    "scope",
+    "match_keys",
+    "fields",
+    "api"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "description": "本实体字段字典的版本，字段变化时递增" },
+    "system_version": { "type": "string", "description": "对应的系统发布版本" },
+    "entity": { "type": "string" },
+    "entity_label": { "type": "string" },
+    "scope": { "type": "string", "enum": ["classroom", "global"], "description": "数据归属范围" },
+    "match_keys": { "type": "array", "items": { "type": "string" }, "description": "幂等匹配键" },
+    "preferred_match_keys": { "type": "array", "items": { "type": "string" }, "description": "源数据含稳定 id 时优先使用" },
+    "write_roles": { "type": "array", "items": { "type": "string" } },
+    "read_roles": { "type": "array", "items": { "type": "string" } },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string" },
+          "label": { "type": "string" },
+          "type": {
+            "type": "string",
+            "enum": ["string", "integer", "decimal", "boolean", "nullable_boolean", "enum", "date", "period", "text", "array"]
+          },
+          "required": { "type": "boolean" },
+          "max_length": { "type": "integer" },
+          "trim": { "type": "boolean" },
+          "preserve_leading_zeros": { "type": "boolean" },
+          "unique_within": { "type": "string" },
+          "allow_duplicates": { "type": "boolean" },
+          "values": { "type": "array", "items": { "type": "string" } },
+          "labels": { "type": "object" },
+          "default": {},
+          "unknown_value_policy": { "type": "string" },
+          "true_label": { "type": "string" },
+          "false_label": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "api": { "type": "object", "description": "实体相关端点" },
+    "ignored_columns_example": { "type": "array", "items": { "type": "string" } },
+    "error_policy": { "type": "string" },
+    "changelog": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "string" },
+          "system_version": { "type": "string" },
+          "date": { "type": "string" },
+          "changes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

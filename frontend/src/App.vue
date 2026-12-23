@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import { errorMessage } from "./api";
@@ -8,6 +8,7 @@ import { useWorkspace } from "./store";
 
 const workspace = useWorkspace();
 const router = useRouter();
+const route = useRoute();
 const signingOut = ref(false);
 const passwordDialog = ref(false);
 const passwordBusy = ref(false);
@@ -16,6 +17,12 @@ const passwordForm = reactive({
   old_password: "",
   new_password: "",
   new_password_confirm: "",
+});
+const activeMenu = computed(() => {
+  if (route.path.startsWith("/events")) return "/events";
+  if (route.path.startsWith("/todos")) return "/todos";
+  if (route.path.startsWith("/students/")) return "/students";
+  return route.path;
 });
 
 function resetPasswordForm() {
@@ -68,14 +75,24 @@ async function signOut() {
 
 <template>
   <el-config-provider :locale="zhCn">
-    <RouterView v-if="!workspace.account" />
-    <el-container v-else class="workspace">
+    <RouterView v-if="!workspace.account && $route.path === '/login'" />
+    <el-container
+      v-else-if="workspace.account && $route.path !== '/login'"
+      class="workspace"
+    >
       <el-aside width="220px" class="sidebar">
         <div class="brand">教师工作助手</div>
-        <el-menu router :default-active="$route.path">
+        <el-menu router :default-active="activeMenu">
           <el-menu-item index="/classes">
             {{ workspace.isAdmin ? "班级管理" : "班级列表" }}
           </el-menu-item>
+          <el-menu-item index="/students">学生花名册</el-menu-item>
+          <el-menu-item v-if="workspace.isAdmin" index="/events"
+            >事件管理</el-menu-item
+          >
+          <el-menu-item v-if="workspace.isAdmin" index="/todos"
+            >待办事项</el-menu-item
+          >
         </el-menu>
         <div class="sidebar-bottom">
           <el-tag :type="workspace.isAdmin ? 'primary' : 'info'">

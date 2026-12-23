@@ -1,0 +1,99 @@
+{
+  "schema_version": "0.1-draft",
+  "system_version": "0.3.0",
+  "entity": "event",
+  "entity_label": "事件记录",
+  "scope": "classroom",
+  "status": "draft",
+  "match_keys": [],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {
+      "name": "title",
+      "label": "事件标题",
+      "type": "string",
+      "required": true,
+      "max_length": 200
+    },
+    {
+      "name": "occurrence_date",
+      "label": "发生日期",
+      "type": "date",
+      "notes": "未填或明确日期待核实时 date_unknown=true；两者不能同时缺省。"
+    },
+    {
+      "name": "date_unknown",
+      "label": "日期待核实",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "name": "occurrence_period",
+      "label": "发生时段",
+      "type": "enum",
+      "values": ["AM", "PM", "EVENING", "UNKNOWN"],
+      "labels": {"AM": "上午", "PM": "下午", "EVENING": "晚上", "UNKNOWN": "时间不详"},
+      "default": "UNKNOWN"
+    },
+    {
+      "name": "event_type",
+      "label": "事件类型",
+      "type": "enum",
+      "required": true,
+      "values": [
+        "STUDENT_CONFLICT", "CLASS_DISCIPLINE", "DORM_DISCIPLINE", "ACCIDENT_INJURY",
+        "STUDY_STATUS", "PSYCHOLOGICAL_CARE", "ATTENDANCE_ISSUE", "LOST_PROPERTY",
+        "SAFETY_HEALTH", "HOME_SCHOOL", "OTHER"
+      ],
+      "unknown_value_policy": "conflict_error"
+    },
+    {"name": "description", "label": "事件描述", "type": "text", "required": true},
+    {"name": "location", "label": "地点", "type": "string", "required": false},
+    {"name": "source", "label": "信息来源", "type": "string", "required": false},
+    {"name": "needs_follow_up", "label": "是否需要跟进", "type": "boolean", "default": true},
+    {
+      "name": "student_ids",
+      "label": "涉及学生",
+      "type": "array",
+      "required": true,
+      "notes": "只能引用同班学生；AI 应先按 班级+学号 或稳定 id 解析到学生 UUID。"
+    },
+    {
+      "name": "event_number",
+      "label": "事件编号",
+      "type": "string",
+      "required": false,
+      "read_only": true,
+      "notes": "系统自动生成 YYYYMMDD-XXX（班内按日重置），创建接口不接受外部编号。"
+    }
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/events/",
+    "create": "POST /api/classes/{class_id}/events/",
+    "detail": "GET /api/classes/{class_id}/events/{event_id}/",
+    "records": "POST /api/classes/{class_id}/events/{event_id}/records/",
+    "notifications": "POST /api/classes/{class_id}/events/{event_id}/notifications/",
+    "todos": "POST /api/classes/{class_id}/events/{event_id}/todos/"
+  },
+  "related_entities": [
+    {"entity": "event_record", "endpoint": "records", "types": 11},
+    {"entity": "event_notification", "endpoints": "notifications", "states": 4},
+    {"entity": "event_todo", "endpoint": "todos"}
+  ],
+  "notes": [
+    "业务与接口已上线，但尚无外部幂等键；同一批重复 POST 会生成新事件，当前不可作为自动初始化契约。",
+    "待办无日期也一直显示；完成最后一条待办只返回 all_todos_done，仍需老师显式调用 close 才结案。",
+    "处理记录、通知、待办均可在事件详情中通过嵌套 API 写入；各子对象修改需带 version。",
+    "附件/材料导出尚未实现，不在本 schema 范围。"
+  ],
+  "changelog": [
+    {
+      "version": "0.1-draft",
+      "system_version": "0.3.0",
+      "date": "2026-12-23",
+      "changes": ["登记事件核心字段与嵌套对象端点", "标记为 draft 等待幂等初始化接口"]
+    }
+  ]
+}

@@ -56,6 +56,9 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.accounts",
     "apps.classes",
+    "apps.students",
+    "apps.files",
+    "apps.events",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -116,6 +119,9 @@ SESSION_COOKIE_AGE = 12 * 60 * 60
 CSRF_FAILURE_VIEW = "config.views.csrf_failure"
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
+MAX_ATTACHMENT_BYTES = int(
+    os.environ.get("TA_MAX_ATTACHMENT_BYTES", str(50 * 1024 * 1024))
+)
 WEB_DIR = BASE_DIR / "web"
 if not WEB_DIR.exists():
     WEB_DIR = BASE_DIR.parent / "frontend" / "dist"

@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status, viewsets
 from rest_framework.exceptions import APIException, ValidationError
@@ -14,7 +15,14 @@ class Conflict(APIException):
     default_detail = "班级已被其他操作更新，请刷新后重试。"
 
 
+class ClassroomInUse(APIException):
+    status_code = 409
+    default_detail = "班级下仍有学生，不能删除。请先移除学生，或将班级归档。"
+
+
 class ClassroomSerializer(serializers.ModelSerializer):
+    student_count = serializers.SerializerMethodField()
+
     class Meta:
         model = Classroom
         fields = [
@@ -23,10 +31,14 @@ class ClassroomSerializer(serializers.ModelSerializer):
             "description",
             "archived",
             "version",
+            "student_count",
             "created_at",
             "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+
+    def get_student_count(self, obj):
+        return obj.students.count()
 
 
 class PublicClassroomSerializer(serializers.ModelSerializer):
@@ -86,5 +98,16 @@ class ClassroomViewSet(viewsets.ModelViewSet):
             self.get_queryset().select_for_update(), pk=kwargs["pk"]
         )
         self.checked_version(instance)
-        instance.delete()
+        student_count = instance.students.count()
+        if student_count:
+            raise ClassroomInUse(
+                f"该班级下仍有 {student_count} 名学生，不能删除。"
+                "请先移除学生，或将班级归档。"
+            )
+        try:
+            instance.delete()
+        except ProtectedError as exc:
+            raise ClassroomInUse(
+                "该班级下仍有关联记录，不能删除。请先处理关联记录，或将班级归档。"
+            ) from exc
         return Response(status=status.HTTP_204_NO_CONTENT)
