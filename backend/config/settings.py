@@ -31,7 +31,6 @@ if not SECRET_KEY:
     SECRET_KEY = key_file.read_text(encoding="utf-8").strip()
 
 DEBUG = MODE == "development"
-ALLOW_SETUP = MODE in {"development", "desktop", "test"}
 ALLOWED_HOSTS = [
     value.strip()
     for value in os.environ.get("TA_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")

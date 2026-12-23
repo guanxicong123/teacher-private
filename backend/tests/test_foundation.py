@@ -1,23 +1,29 @@
+import importlib
+from types import SimpleNamespace
+
 import pytest
+from django.apps import apps
+from django.db import connection
 from django.core.cache import cache
 from django.test import Client
 
-from apps.accounts.models import Installation, User
-from apps.accounts.services import initialize_accounts
+from apps.accounts.models import User
 from apps.classes.models import Classroom
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def clear_throttles(settings):
+def clear_throttles():
     cache.clear()
-    settings.ALLOW_SETUP = True
 
 
 @pytest.fixture
 def accounts():
-    initialize_accounts("teacher", "Admin-Sample-629!", "viewer", "Viewer-Sample-852!")
+    User.objects.create_user(
+        "teacher", password="Admin-Sample-629!", role="SUPER_ADMIN"
+    )
+    User.objects.create_user("viewer", password="Viewer-Sample-852!", role="USER")
     return User.objects.get(username="teacher"), User.objects.get(username="viewer")
 
 
@@ -25,46 +31,44 @@ def csrf(client):
     return {"HTTP_X_CSRFTOKEN": client.get("/api/auth/session/").json()["csrf_token"]}
 
 
-def test_setup_is_atomic_and_only_runs_once():
-    client = Client(enforce_csrf_checks=True)
-    headers = csrf(client)
-    payload = {
-        "admin_username": "teacher",
-        "admin_password": "Admin-Sample-629!",
-        "user_username": "viewer",
-        "user_password": "123",
-    }
-    assert (
-        client.post(
-            "/api/auth/setup/", payload, content_type="application/json", **headers
-        ).status_code
-        == 400
+def seed_defaults():
+    migration = importlib.import_module(
+        "apps.accounts.migrations.0003_default_accounts"
     )
-    assert User.objects.count() == 0
-    payload["user_password"] = "Viewer-Sample-852!"
-    response = client.post(
-        "/api/auth/setup/", payload, content_type="application/json", **headers
-    )
-    assert response.status_code == 201
-    assert response.json()["user"]["role"] == "SUPER_ADMIN"
+    migration.create_default_accounts(apps, SimpleNamespace(connection=connection))
+
+
+def test_default_accounts_are_hashed_and_do_not_reset_changed_password():
+    User.objects.all().delete()
+    seed_defaults()
     assert User.objects.count() == 2
-    assert Installation.objects.get(pk=1).initialized
-    assert (
-        client.post(
-            "/api/auth/setup/", payload, content_type="application/json", **csrf(client)
-        ).status_code
-        == 403
+    admin = User.objects.get(username="admin")
+    viewer = User.objects.get(username="user")
+    assert admin.role == "SUPER_ADMIN"
+    assert admin.check_password("admin123456")
+    assert admin.password != "admin123456"
+    assert viewer.role == "USER"
+    assert viewer.check_password("user123456")
+    admin.set_password("Changed-Admin-592!")
+    admin.save(update_fields=["password"])
+    seed_defaults()
+    assert User.objects.get(username="admin").check_password("Changed-Admin-592!")
+    assert User.objects.count() == 2
+
+
+def test_default_migration_preserves_existing_accounts():
+    User.objects.all().delete()
+    account = User.objects.create_user(
+        "existing-teacher", password="Existing-592!", role="SUPER_ADMIN"
     )
-    assert User.objects.get(username="teacher").check_password("Admin-Sample-629!")
-
-
-def test_server_setup_is_cli_only(settings):
-    settings.ALLOW_SETUP = False
+    seed_defaults()
+    assert User.objects.count() == 1
+    assert User.objects.get(pk=account.pk).check_password("Existing-592!")
     client = Client()
     assert not client.get("/api/auth/session/").json()["setup_required"]
     assert (
         client.post("/api/auth/setup/", {}, content_type="application/json").status_code
-        == 403
+        == 404
     )
 
 
@@ -201,3 +205,89 @@ def test_unknown_api_is_json_404():
     response = Client().get("/api/private-or-missing/")
     assert response.status_code == 404
     assert response["Content-Type"].startswith("application/json")
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_change_own_password_preserves_current_session_and_invalidates_other_sessions(
+    accounts, index
+):
+    account = accounts[index]
+    old_password = ["Admin-Sample-629!", "Viewer-Sample-852!"][index]
+    client = Client(enforce_csrf_checks=True)
+    other = Client()
+    client.force_login(account)
+    other.force_login(account)
+    headers = csrf(client)
+    payload = {
+        "old_password": old_password,
+        "new_password": "Updated-Password-592!",
+        "new_password_confirm": "Updated-Password-592!",
+    }
+    assert (
+        client.post(
+            "/api/auth/password/", payload, content_type="application/json"
+        ).status_code
+        == 403
+    )
+    invalid = dict(payload, old_password="incorrect")
+    assert (
+        client.post(
+            "/api/auth/password/", invalid, content_type="application/json", **headers
+        ).status_code
+        == 400
+    )
+    invalid = dict(payload, new_password_confirm="different")
+    assert (
+        client.post(
+            "/api/auth/password/", invalid, content_type="application/json", **headers
+        ).status_code
+        == 400
+    )
+    invalid = dict(payload, new_password="123", new_password_confirm="123")
+    assert (
+        client.post(
+            "/api/auth/password/", invalid, content_type="application/json", **headers
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/auth/password/", payload, content_type="application/json", **headers
+        ).status_code
+        == 200
+    )
+    account.refresh_from_db()
+    assert account.check_password("Updated-Password-592!")
+    assert client.get("/api/classes/").status_code == 200
+    assert other.get("/api/classes/").status_code == 401
+    other_account = accounts[1 - index]
+    other_account.refresh_from_db()
+    assert other_account.check_password(
+        ["Viewer-Sample-852!", "Admin-Sample-629!"][index]
+    )
+    client.post("/api/auth/logout/", **csrf(client))
+    assert (
+        client.post(
+            "/api/auth/login/",
+            {"username": account.username, "password": old_password},
+            **csrf(client),
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/auth/login/",
+            {"username": account.username, "password": "Updated-Password-592!"},
+            **csrf(client),
+        ).status_code
+        == 200
+    )
+
+
+def test_password_change_requires_login():
+    assert (
+        Client()
+        .post("/api/auth/password/", {}, content_type="application/json")
+        .status_code
+        == 401
+    )

@@ -6,7 +6,7 @@
 
 ## 已实现范围
 
-- 首次设置超级管理员和用户两个账号，密码采用 Django 密码校验与哈希。Windows 与开发模式通过首次设置页面创建，服务器通过交互命令创建。
+- 全新实例在数据库迁移时自动创建默认超级管理员和用户账号，安装启动后直接登录。凭据见 [默认账号](../DEFAULT_ACCOUNTS.md)，两个角色均可在登录后修改自己的密码。
 - 登录、退出、会话恢复与 CSRF 校验。未登录访问班级接口返回 401，用户修改班级返回 403。
 - 班级新增、查询、编辑、删除、归档和恢复。支持搜索、全局当前班级选择、刷新后恢复选择。
 - 用户只读访问班级标识、名称与归档状态。管理员备注由服务端过滤。班级修改和删除检查记录版本，过期提交返回 409。
@@ -28,7 +28,7 @@ npm --prefix frontend ci
 .\scripts\dev.ps1
 ```
 
-浏览器打开 `http://127.0.0.1:5173`。首次设置页面要求填写两组不同用户名及各自密码，密码至少 10 位，采用框架内置的常见密码与相似度校验。账号设置完成后自动以管理员进入班级管理，系统初始班级列表为空。
+浏览器打开 `http://127.0.0.1:5173`，使用 [默认账号](../DEFAULT_ACCOUNTS.md) 登录。系统初始班级列表为空。右上角「修改密码」用于修改当前账号的密码，需要验证原密码，并确认至少 10 位的新密码。新密码采用框架的常见密码与相似度校验。
 
 `dev.ps1` 管理两个开发进程，Ctrl+C 后清理子进程。日志位于 `data/dev-logs`。也可分别在两个终端运行以下命令。
 
@@ -44,17 +44,17 @@ npm --prefix frontend run dev
 | 方法与路径 | 行为 |
 | --- | --- |
 | GET `/api/health/` | 数据库连接和应用标识检查 |
-| GET `/api/auth/session/` | 当前账号、CSRF token 和首次设置是否开放 |
-| POST `/api/auth/setup/` | 首次创建双账号，仅开发与单机模式开放，事务内一次性写入 |
+| GET `/api/auth/session/` | 当前账号和 CSRF token |
 | POST `/api/auth/login/` | 用户名、密码登录，返回账户与轮换后的 CSRF token |
 | POST `/api/auth/logout/` | 销毁会话并返回新的 CSRF token |
+| POST `/api/auth/password/` | 当前账号修改密码，提交 `old_password`、`new_password`、`new_password_confirm` |
 | GET `/api/classes/` | 分页班级列表，支持 `search` 和 `archived=true/false` |
 | POST `/api/classes/` | 管理员新增班级，字段为 `name`、可选 `description` |
 | GET `/api/classes/{id}/` | 读取班级详情，按角色返回字段 |
 | PATCH `/api/classes/{id}/` | 管理员修改名称、备注或归档状态，提交当前整数 `version` |
 | DELETE `/api/classes/{id}/` | 管理员删除班级，JSON 请求体提交当前 `version` |
 
-写请求携带 `X-CSRFToken`。前端先获取 session，再提交登录或首次设置，成功后使用新 token。状态修改统一依赖服务端角色校验。班级 ID 使用 UUID，学号等学生业务尚待后续模块接入。
+写请求携带 `X-CSRFToken`。前端先获取 session，再提交登录，成功后使用新 token。修改密码保留当前会话，其他会话在下次请求时重新登录。状态修改统一依赖服务端角色校验。班级 ID 使用 UUID，学号等学生业务尚待后续模块接入。
 
 已归档班级须先提交 `archived=false` 和当前 `version` 恢复，再编辑名称或备注。删除前页面提示确认。冲突返回 409，老师刷新后核对当前记录再操作。
 
@@ -86,11 +86,10 @@ npm --prefix frontend run dev
 
 ```powershell
 python manage.py migrate
-python manage.py initialize
 python start.py
 ```
 
-服务器首次账号只能通过 `initialize` 交互设置，密码隐藏输入。服务器会话 Cookie 要求 HTTPS，正式访问由反向代理提供 HTTPS。服务托管、证书和运维策略见 [部署说明](04-deployment.md)。
+服务器执行迁移后自动创建默认双账号，与 Windows 单机版一致。升级已有实例时保留已有账号和已修改的密码。服务器会话 Cookie 要求 HTTPS，正式访问由反向代理提供 HTTPS。服务托管、证书和运维策略见 [部署说明](04-deployment.md)。
 
 ## 验证入口
 
@@ -105,9 +104,9 @@ node scripts/test-plan.cjs
 
 浏览器测试首次使用前执行 `npm --prefix frontend exec -- playwright install chromium`。测试自动创建隔离数据目录。生产构建会运行 `npm ci`，浏览器测试应在该步骤完成后执行。
 
-后端 14 项用例覆盖首次设置失败回滚、重复设置阻止、服务器初始化边界、登录退出、CSRF、用户字段过滤和越权、班级生命周期、过期提交、自定义监听与域名探活及独立出包检查。分别在 SQLite 和 PostgreSQL 16 中执行。浏览器覆盖首次设置、建班编辑、班级切换、归档恢复、退出登录、只读展示及直接越权请求。
+当前后端 17 项用例覆盖默认账号生成、已有账号及改后密码保留、登录退出、修改密码及会话、CSRF、用户字段过滤和越权、班级生命周期、过期提交、自定义监听与域名探活及独立出包检查。浏览器覆盖默认账号登录、两种角色修改密码及重新登录、建班编辑、班级切换、归档恢复、退出登录、只读展示及直接越权请求。
 
-| 本次验证 | 结果 |
+| 0.1.1 基座验证记录 | 结果 |
 | --- | --- |
 | SQLite / PostgreSQL 16 | 各 14 项后端测试通过 |
 | 浏览器全流程 | 1 项跨角色全流程通过 |
@@ -117,6 +116,6 @@ node scripts/test-plan.cjs
 | Windows 冻结入口 | 隔离数据下迁移、HTTP、Vue 入口检查通过 |
 | 服务器 ZIP | 干净 Python 虚拟环境安装包内依赖，中文路径解压，PostgreSQL 迁移及域名白名单、指定监听地址下启动检查通过 |
 
-本次构建使用 Python 3.13.12、Node.js 22.21.1、Django 5.2.20、PyInstaller 6.22.3 与 Inno Setup 6.7.4。依赖完整版本见两个 Python 锁定文件和 `frontend/package-lock.json`。产物位于 `releases/production/0.1.1/all`。
+0.1.1 构建使用 Python 3.13.12、Node.js 22.21.1、Django 5.2.20、PyInstaller 6.22.3 与 Inno Setup 6.7.4。依赖完整版本见两个 Python 锁定文件和 `frontend/package-lock.json`。产物位于 `releases/production/0.1.1/all`。
 
 干净 Windows 电脑上的安装、覆盖升级、卸载重装及换机恢复仍需后续验收。事件模块 E01–E14 和学生 Excel 回导属于后续业务交付。

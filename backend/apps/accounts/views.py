@@ -1,19 +1,15 @@
-from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
-from .models import Installation, User
-from .services import initialize_accounts
+from .services import change_password
 
 
 def account_data(user):
@@ -29,15 +25,23 @@ class Credentials(serializers.Serializer):
     )
 
 
-class SetupCredentials(serializers.Serializer):
-    admin_username = serializers.CharField(max_length=150)
-    admin_password = serializers.CharField(
+class PasswordChange(serializers.Serializer):
+    old_password = serializers.CharField(
         trim_whitespace=False, max_length=1024, write_only=True
     )
-    user_username = serializers.CharField(max_length=150)
-    user_password = serializers.CharField(
+    new_password = serializers.CharField(
         trim_whitespace=False, max_length=1024, write_only=True
     )
+    new_password_confirm = serializers.CharField(
+        trim_whitespace=False, max_length=1024, write_only=True
+    )
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": ["两次输入的新密码不一致。"]}
+            )
+        return attrs
 
 
 class LoginThrottle(AnonRateThrottle):
@@ -49,35 +53,12 @@ class SessionView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        pending = (
-            not Installation.objects.get(pk=1).initialized and not User.objects.exists()
-        )
         return Response(
             {
                 "user": account_data(request.user),
                 "csrf_token": get_token(request),
-                "setup_required": pending and settings.ALLOW_SETUP,
+                "setup_required": False,
             }
-        )
-
-
-@method_decorator(csrf_protect, name="dispatch")
-class SetupView(APIView):
-    permission_classes = [AllowAny]
-    throttle_classes = [LoginThrottle]
-
-    def post(self, request):
-        if not settings.ALLOW_SETUP:
-            raise PermissionDenied("请由服务器维护人员执行 initialize 命令。")
-        serializer = SetupCredentials(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            user = initialize_accounts(**serializer.validated_data)
-        except DjangoValidationError as exc:
-            raise ValidationError(exc.messages) from exc
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        return Response(
-            {"user": account_data(user), "csrf_token": get_token(request)}, status=201
         )
 
 
@@ -99,4 +80,17 @@ class LoginView(APIView):
 class LogoutView(APIView):
     def post(self, request):
         logout(request)
+        return Response({"csrf_token": get_token(request)})
+
+
+@method_decorator(never_cache, name="dispatch")
+class PasswordChangeView(APIView):
+    def post(self, request):
+        serializer = PasswordChange(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        account = change_password(
+            request.user.pk, values["old_password"], values["new_password"]
+        )
+        update_session_auth_hash(request, account)
         return Response({"csrf_token": get_token(request)})

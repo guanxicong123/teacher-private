@@ -4,7 +4,6 @@ import { api, setCsrfToken, type Account, type Classroom } from "./api";
 
 export const useWorkspace = defineStore("workspace", () => {
   const account = ref<Account | null>(null);
-  const setupRequired = ref(false);
   const ready = ref(false);
   const classes = ref<Classroom[]>([]);
   const selectedId = ref(localStorage.getItem("teacher.class") || "");
@@ -29,19 +28,14 @@ export const useWorkspace = defineStore("workspace", () => {
   async function loadSession() {
     const { data } = await api.get("auth/session/");
     account.value = data.user;
-    setupRequired.value = data.setup_required;
     setCsrfToken(data.csrf_token);
     ready.value = true;
   }
 
-  async function authenticate(
-    path: "login" | "setup",
-    payload: Record<string, string>,
-  ) {
-    const { data } = await api.post(`auth/${path}/`, payload);
+  async function authenticate(payload: Record<string, string>) {
+    const { data } = await api.post("auth/login/", payload);
     clear();
     account.value = data.user;
-    setupRequired.value = false;
     setCsrfToken(data.csrf_token);
   }
 
@@ -71,9 +65,13 @@ export const useWorkspace = defineStore("workspace", () => {
     setCsrfToken(data.csrf_token);
   }
 
+  async function changePassword(payload: Record<string, string>) {
+    const { data } = await api.post("auth/password/", payload);
+    setCsrfToken(data.csrf_token);
+  }
+
   return {
     account,
-    setupRequired,
     ready,
     classes,
     selectedId,
@@ -85,5 +83,6 @@ export const useWorkspace = defineStore("workspace", () => {
     authenticate,
     loadClasses,
     signOut,
+    changePassword,
   };
 });

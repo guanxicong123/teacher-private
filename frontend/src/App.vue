@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
@@ -9,6 +9,48 @@ import { useWorkspace } from "./store";
 const workspace = useWorkspace();
 const router = useRouter();
 const signingOut = ref(false);
+const passwordDialog = ref(false);
+const passwordBusy = ref(false);
+const passwordError = ref("");
+const passwordForm = reactive({
+  old_password: "",
+  new_password: "",
+  new_password_confirm: "",
+});
+
+function resetPasswordForm() {
+  passwordForm.old_password = "";
+  passwordForm.new_password = "";
+  passwordForm.new_password_confirm = "";
+  passwordError.value = "";
+}
+
+watch(
+  () => workspace.account?.id,
+  () => {
+    passwordDialog.value = false;
+    resetPasswordForm();
+  },
+);
+
+async function savePassword() {
+  passwordError.value = "";
+  if (passwordForm.new_password !== passwordForm.new_password_confirm) {
+    passwordError.value = "两次输入的新密码不一致。";
+    return;
+  }
+  passwordBusy.value = true;
+  try {
+    await workspace.changePassword(passwordForm);
+    passwordDialog.value = false;
+    resetPasswordForm();
+    ElMessage.success("密码已修改");
+  } catch (error) {
+    passwordError.value = errorMessage(error);
+  } finally {
+    passwordBusy.value = false;
+  }
+}
 
 async function signOut() {
   signingOut.value = true;
@@ -60,10 +102,16 @@ async function signOut() {
             </el-select>
           </div>
           <div class="account-bar">
-            <span>{{ workspace.account.username }}</span><el-button
+            <span>{{ workspace.account.username }}</span>
+            <el-button
               text
-              :loading="signingOut"
-              @click="signOut"
+              @click="
+                resetPasswordForm();
+                passwordDialog = true;
+              "
+              >修改密码</el-button
+            >
+            <el-button text :loading="signingOut" @click="signOut"
               >退出登录</el-button
             >
           </div>
@@ -71,5 +119,65 @@ async function signOut() {
         <el-main class="content"><RouterView /></el-main>
       </el-container>
     </el-container>
+    <el-dialog
+      v-if="workspace.account"
+      v-model="passwordDialog"
+      title="修改密码"
+      width="440px"
+      :show-close="!passwordBusy"
+      :close-on-click-modal="!passwordBusy"
+      :close-on-press-escape="!passwordBusy"
+      @closed="resetPasswordForm"
+    >
+      <el-form label-position="top" @submit.prevent="savePassword">
+        <el-form-item label="原密码" for="old-password">
+          <el-input
+            id="old-password"
+            v-model="passwordForm.old_password"
+            type="password"
+            show-password
+            autocomplete="current-password"
+            required
+          />
+        </el-form-item>
+        <el-form-item label="新密码" for="new-password">
+          <el-input
+            id="new-password"
+            v-model="passwordForm.new_password"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            minlength="10"
+            placeholder="至少 10 位"
+            required
+          />
+        </el-form-item>
+        <el-form-item label="确认新密码" for="confirm-password">
+          <el-input
+            id="confirm-password"
+            v-model="passwordForm.new_password_confirm"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            required
+          />
+        </el-form-item>
+        <el-alert
+          v-if="passwordError"
+          :title="passwordError"
+          type="error"
+          :closable="false"
+          class="form-error"
+        />
+        <div class="dialog-actions">
+          <el-button :disabled="passwordBusy" @click="passwordDialog = false"
+            >取消</el-button
+          >
+          <el-button type="primary" native-type="submit" :loading="passwordBusy"
+            >保存密码</el-button
+          >
+        </div>
+      </el-form>
+    </el-dialog>
   </el-config-provider>
 </template>
