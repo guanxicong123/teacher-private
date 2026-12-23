@@ -103,6 +103,18 @@ node scripts/test-plan.cjs
 
 浏览器测试首次使用前执行 `npm --prefix frontend exec -- playwright install chromium`。测试自动创建隔离数据目录。生产构建会运行 `npm ci`，浏览器测试应在该步骤完成后执行。
 
-后端 10 项用例覆盖首次设置失败回滚、重复设置阻止、服务器初始化边界、登录退出、CSRF、用户字段过滤和越权、班级生命周期及过期提交。已分别在 SQLite 和 PostgreSQL 16 中执行。浏览器覆盖首次设置、建班编辑、班级切换、归档恢复、退出登录、只读展示及直接越权请求。两端业务打包与运行验证结果以本次交付记录为准。
+后端 14 项用例覆盖首次设置失败回滚、重复设置阻止、服务器初始化边界、登录退出、CSRF、用户字段过滤和越权、班级生命周期、过期提交、自定义监听与域名探活及独立出包检查。分别在 SQLite 和 PostgreSQL 16 中执行。浏览器覆盖首次设置、建班编辑、班级切换、归档恢复、退出登录、只读展示及直接越权请求。
+
+| 本次验证 | 结果 |
+| --- | --- |
+| SQLite / PostgreSQL 16 | 各 14 项后端测试通过 |
+| 浏览器全流程 | 1 项跨角色全流程通过 |
+| 前端 | TypeScript 检查与 Vite 生产构建通过 |
+| 发布参数 | 12 组用例通过 |
+| 0.1.1 双版本正式构建 | ZIP 与 EXE 生成，manifest 文件大小与校验值核对通过 |
+| Windows 冻结入口 | 隔离数据下迁移、HTTP、Vue 入口检查通过 |
+| 服务器 ZIP | 干净 Python 虚拟环境安装包内依赖，中文路径解压，PostgreSQL 迁移及域名白名单、指定监听地址下启动检查通过 |
+
+本次构建使用 Python 3.13.12、Node.js 22.21.1、Django 5.2.20、PyInstaller 6.22.3 与 Inno Setup 6.7.4。依赖完整版本见两个 Python 锁定文件和 `frontend/package-lock.json`。产物位于 `releases/production/0.1.1/all`。
 
 干净 Windows 电脑上的安装、覆盖升级、卸载重装及换机恢复仍需后续验收。事件模块 E01–E14 和学生 Excel 回导属于后续业务交付。

@@ -12,6 +12,8 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+HTTP_PROBE = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 
 def backup_database(data_dir):
     source = data_dir / "teacher.sqlite3"
@@ -44,9 +46,12 @@ def prepare_database():
     connection.close()
 
 
-def is_running(url):
+def is_running(url, allowed_host):
     try:
-        with urllib.request.urlopen(url + "api/health/", timeout=2) as response:
+        request = urllib.request.Request(
+            url + "api/health/", headers={"Host": allowed_host}
+        )
+        with HTTP_PROBE.open(request, timeout=2) as response:
             return json.load(response).get("application") == "teacher-assistant"
     except (OSError, ValueError):
         return False
@@ -72,7 +77,11 @@ def serve(options):
 
     lock = None
     instance_file = settings.DATA_DIR / "instance.json"
-    if options.mode == "desktop":
+    allowed_host = next(
+        (value.lstrip(".") for value in settings.ALLOWED_HOSTS if value != "*"),
+        "localhost",
+    )
+    if options.mode == "desktop" and not options.check:
         if os.name != "nt":
             raise RuntimeError("Desktop mode requires Windows")
         lock = windows_lock()
@@ -82,7 +91,7 @@ def serve(options):
                     port = json.loads(instance_file.read_text(encoding="utf-8"))["port"]
                     if isinstance(port, int) and 1 <= port <= 65535:
                         url = f"http://127.0.0.1:{port}/"
-                        if is_running(url):
+                        if is_running(url, allowed_host):
                             if not options.no_browser:
                                 webbrowser.open(url)
                             return
@@ -101,14 +110,18 @@ def serve(options):
         if options.mode != "desktop":
             raise
         server = create_server(application, host=host, port=0, threads=4)
-    url = f"http://127.0.0.1:{server.effective_port}/"
+    probe_host = {"0.0.0.0": "127.0.0.1", "::": "::1", "*": "127.0.0.1"}.get(host, host)
+    if ":" in probe_host:
+        probe_host = f"[{probe_host.strip('[]')}]"
+    url = f"http://{probe_host}:{server.effective_port}/"
     worker = threading.Thread(target=server.run, daemon=True)
     worker.start()
     try:
-        if not is_running(url):
+        if not is_running(url, allowed_host):
             raise RuntimeError("应用健康检查失败。")
         if options.check:
-            with urllib.request.urlopen(url, timeout=5) as response:
+            request = urllib.request.Request(url, headers={"Host": allowed_host})
+            with HTTP_PROBE.open(request, timeout=5) as response:
                 if b'id="app"' not in response.read():
                     raise RuntimeError("前端入口检查失败。")
             print("OK: database, HTTP and Vue entry")
@@ -146,7 +159,7 @@ def serve(options):
         server.close()
         server.task_dispatcher.shutdown()
         worker.join(timeout=5)
-        if options.mode == "desktop" and instance_file.exists():
+        if options.mode == "desktop" and not options.check and instance_file.exists():
             instance_file.unlink()
         if lock:
             lock[0].CloseHandle.argtypes = [ctypes.c_void_p]
