@@ -71,6 +71,7 @@ test("first setup, class lifecycle, persisted session and read-only account", as
   await page.getByLabel("密码", { exact: true }).fill("Viewer-Sample-852!");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+  await expect(page.getByText("用户 · 只读", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建班级" })).toHaveCount(0);
   await expect(page.getByText("仅管理员可见的备注")).toHaveCount(0);
   const rejected = await page.evaluate(async () => {
@@ -90,6 +91,7 @@ test("first setup, class lifecycle, persisted session and read-only account", as
   await page.screenshot({
     path: "test-results/classes-user.png",
     fullPage: true,
+    animations: "disabled",
   });
   await page.getByRole("button", { name: "退出登录" }).click();
   await expect(page).toHaveURL(/\/login$/);

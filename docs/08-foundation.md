@@ -2,6 +2,8 @@
 
 当前基座使用同仓库 Vue 3 + TypeScript + Element Plus 与 Django 5.2 + DRF。开发时 Vite 代理 `/api/` 到 Django。发布时前端编译产物放入应用的 `web` 目录，由 WhiteNoise 提供资源，Django 提供页面入口与 API。
 
+界面采用 Element Plus 默认主题，使用标准容器、菜单、卡片、表单和信息展示组件。项目样式仅补充页面布局与间距。
+
 ## 已实现范围
 
 - 首次设置超级管理员和用户两个账号，密码采用 Django 密码校验与哈希。Windows 与开发模式通过首次设置页面创建，服务器通过交互命令创建。

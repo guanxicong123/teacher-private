@@ -27,23 +27,22 @@ async function signOut() {
 <template>
   <el-config-provider :locale="zhCn">
     <RouterView v-if="!workspace.account" />
-    <div v-else class="workspace">
-      <aside class="sidebar">
-        <div class="brand">
-          <span class="brand-mark">师</span><span>教师工作助手</span>
-        </div>
-        <div class="sidebar-section">工作空间</div>
-        <RouterLink to="/classes" class="nav-link"
-          ><span>▦</span>
-          {{ workspace.isAdmin ? "班级管理" : "班级列表" }}</RouterLink
-        >
+    <el-container v-else class="workspace">
+      <el-aside width="220px" class="sidebar">
+        <div class="brand">教师工作助手</div>
+        <el-menu router :default-active="$route.path">
+          <el-menu-item index="/classes">
+            {{ workspace.isAdmin ? "班级管理" : "班级列表" }}
+          </el-menu-item>
+        </el-menu>
         <div class="sidebar-bottom">
-          <span class="role-dot"></span
-          >{{ workspace.isAdmin ? "超级管理员" : "用户 · 只读" }}
+          <el-tag :type="workspace.isAdmin ? 'primary' : 'info'">
+            {{ workspace.isAdmin ? "超级管理员" : "用户 · 只读" }}
+          </el-tag>
         </div>
-      </aside>
-      <div class="workspace-main">
-        <header class="topbar">
+      </el-aside>
+      <el-container class="workspace-main">
+        <el-header class="topbar">
           <div class="class-switch">
             <label for="class-switch">当前班级</label>
             <el-select
@@ -61,14 +60,16 @@ async function signOut() {
             </el-select>
           </div>
           <div class="account-bar">
-            <span>{{ workspace.account.username }}</span
-            ><el-button text :loading="signingOut" @click="signOut"
+            <span>{{ workspace.account.username }}</span><el-button
+              text
+              :loading="signingOut"
+              @click="signOut"
               >退出登录</el-button
             >
           </div>
-        </header>
-        <main class="content"><RouterView /></main>
-      </div>
-    </div>
+        </el-header>
+        <el-main class="content"><RouterView /></el-main>
+      </el-container>
+    </el-container>
   </el-config-provider>
 </template>

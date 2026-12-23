@@ -115,44 +115,36 @@ onMounted(load);
 <template>
   <section>
     <div class="page-heading">
-      <div>
-        <p class="eyebrow">班级工作空间</p>
-        <h1>{{ workspace.isAdmin ? "班级管理" : "班级列表" }}</h1>
-        <p class="page-description">
-          {{
-            workspace.isAdmin
-              ? "新建班级，或继续维护已有班级。"
-              : "选择需要查看的班级。"
-          }}
-        </p>
-      </div>
-      <el-button
-        v-if="workspace.isAdmin"
-        type="primary"
-        size="large"
-        @click="openEditor()"
-        >＋ 新建班级</el-button
+      <h1>{{ workspace.isAdmin ? "班级管理" : "班级列表" }}</h1>
+      <el-button v-if="workspace.isAdmin" type="primary" @click="openEditor()"
+        >新建班级</el-button
       >
     </div>
-    <div class="current-panel">
-      <div>
-        <span class="eyebrow">当前选择</span>
-        <h2>{{ workspace.currentClass?.name || "尚未选择班级" }}</h2>
-        <p v-if="workspace.currentClass?.archived">
-          已归档，可恢复后继续维护。
-        </p>
-        <p v-else>从下方选择班级，或使用顶部菜单切换。</p>
-      </div>
-      <span class="class-count"
-        >{{ activeCount }} <small>个使用中班级</small></span
-      >
-    </div>
+    <el-card class="current-panel" shadow="never">
+      <el-descriptions title="当前班级" :column="2">
+        <el-descriptions-item label="班级名称">
+          <h2>{{ workspace.currentClass?.name || "尚未选择班级" }}</h2>
+        </el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag
+            v-if="workspace.currentClass"
+            :type="workspace.currentClass.archived ? 'info' : 'primary'"
+          >
+            {{ workspace.currentClass.archived ? "已归档" : "使用中" }}
+          </el-tag>
+          <span v-else>请选择班级</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="使用中班级"
+          >{{ activeCount }} 个</el-descriptions-item
+        >
+      </el-descriptions>
+    </el-card>
     <div class="list-toolbar">
-      <el-tabs v-model="tab"
-        ><el-tab-pane label="使用中" name="active" /><el-tab-pane
-          label="已归档"
-          name="archived" /></el-tabs
-      ><el-input
+      <el-tabs v-model="tab">
+        <el-tab-pane label="使用中" name="active" />
+        <el-tab-pane label="已归档" name="archived" />
+      </el-tabs>
+      <el-input
         v-model="search"
         placeholder="搜索班级名称"
         clearable
@@ -166,8 +158,9 @@ onMounted(load);
       type="error"
       :closable="false"
       show-icon
-      ><el-button text @click="load">重新加载</el-button></el-alert
     >
+      <el-button text @click="load">重新加载</el-button>
+    </el-alert>
     <div v-loading="loading" class="class-list" aria-live="polite">
       <el-empty
         v-if="!loading && !loadError && !visibleClasses.length"
@@ -186,22 +179,18 @@ onMounted(load);
           >创建第一个班级</el-button
         >
       </el-empty>
-      <article
+      <el-card
         v-for="item in visibleClasses"
         :key="item.id"
         class="class-card"
-        :class="{ selected: workspace.selectedId === item.id }"
+        shadow="never"
       >
-        <div class="class-card-top">
-          <div class="class-symbol">班</div>
-          <el-tag
-            v-if="workspace.selectedId === item.id"
-            effect="plain"
-            type="success"
-            >当前班级</el-tag
-          >
-        </div>
-        <h3>{{ item.name }}</h3>
+        <template #header>
+          <div class="class-card-heading">
+            <h3>{{ item.name }}</h3>
+            <el-tag v-if="workspace.selectedId === item.id">当前班级</el-tag>
+          </div>
+        </template>
         <p class="class-description">
           {{
             workspace.isAdmin
@@ -215,29 +204,29 @@ onMounted(load);
           <el-button
             :disabled="workspace.selectedId === item.id"
             @click="workspace.selectClass(item.id)"
-            >{{
-              workspace.selectedId === item.id ? "已选择" : "选择班级"
-            }}</el-button
-          ><el-dropdown v-if="workspace.isAdmin" trigger="click"
-            ><el-button text :aria-label="item.name + '的更多操作'"
-              >更多 ···</el-button
-            ><template #dropdown
-              ><el-dropdown-menu
-                ><el-dropdown-item
+          >
+            {{ workspace.selectedId === item.id ? "已选择" : "选择班级" }}
+          </el-button>
+          <el-dropdown v-if="workspace.isAdmin" trigger="click">
+            <el-button :aria-label="item.name + '的更多操作'">更多</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
                   v-if="!item.archived"
                   @click="openEditor(item)"
                   >编辑</el-dropdown-item
-                ><el-dropdown-item @click="archive(item)">{{
+                >
+                <el-dropdown-item @click="archive(item)">{{
                   item.archived ? "恢复" : "归档"
-                }}</el-dropdown-item
-                ><el-dropdown-item divided @click="remove(item)"
+                }}</el-dropdown-item>
+                <el-dropdown-item divided @click="remove(item)"
                   >删除</el-dropdown-item
-                ></el-dropdown-menu
-              ></template
-            ></el-dropdown
-          >
+                >
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
-      </article>
+      </el-card>
     </div>
     <el-dialog
       v-model="dialog"
@@ -247,23 +236,27 @@ onMounted(load);
       :show-close="!saving"
       :close-on-press-escape="!saving"
     >
-      <form @submit.prevent="save">
-        <label for="class-name">班级名称</label
-        ><el-input
-          id="class-name"
-          v-model="form.name"
-          placeholder="例如：717 班"
-          maxlength="80"
-          required
-        /><label for="class-description">班级备注</label
-        ><el-input
-          id="class-description"
-          v-model="form.description"
-          type="textarea"
-          :rows="4"
-          maxlength="1000"
-          placeholder="可选，记录便于自己识别的信息"
-        /><el-alert
+      <el-form label-position="top" @submit.prevent="save">
+        <el-form-item label="班级名称" for="class-name">
+          <el-input
+            id="class-name"
+            v-model="form.name"
+            placeholder="例如：717 班"
+            maxlength="80"
+            required
+          />
+        </el-form-item>
+        <el-form-item label="班级备注" for="class-description">
+          <el-input
+            id="class-description"
+            v-model="form.description"
+            type="textarea"
+            :rows="4"
+            maxlength="1000"
+            placeholder="可选，记录便于自己识别的信息"
+          />
+        </el-form-item>
+        <el-alert
           v-if="formError"
           :title="formError"
           type="error"
@@ -271,12 +264,12 @@ onMounted(load);
           class="form-error"
         />
         <div class="dialog-actions">
-          <el-button :disabled="saving" @click="dialog = false">取消</el-button
-          ><el-button type="primary" native-type="submit" :loading="saving"
+          <el-button :disabled="saving" @click="dialog = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="saving"
             >保存班级</el-button
           >
         </div>
-      </form>
+      </el-form>
     </el-dialog>
   </section>
 </template>
