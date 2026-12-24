@@ -935,8 +935,17 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
   await bedDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(bedDialog).toHaveCount(0);
   await expect(page.locator(".bed-card")).toHaveCount(1);
-  await expect(page.locator(".bed-card")).toContainText("1号床");
-  await expect(page.locator(".bed-card")).toContainText("下铺");
+  await expect(page.locator(".dorm-bunk-column")).toHaveCount(2);
+  await expect(page.locator(".dorm-bunk-row")).toHaveCount(12);
+  const bedLabels = await page.locator(".dorm-bed-label").allInnerTexts();
+  expect(bedLabels[0]).toBe("6号床（上）");
+  expect(bedLabels[6]).toBe("12号床（上）");
+  const filledBedRow = page
+    .locator(".dorm-bunk-row")
+    .filter({ has: page.locator(".bed-card") })
+    .first();
+  await expect(filledBedRow.locator(".dorm-bed-label")).toHaveText("1号床（下）");
+  await expect(filledBedRow.locator(".bed-card")).toContainText("待指定");
 
   await page.getByRole("tab", { name: /^课程表/ }).click();
   await page.getByRole("button", { name: "新增课程", exact: true }).click();

@@ -267,28 +267,41 @@ function handleSeatRowChange() {
   }
 }
 
-const DORM_BED_LABELS = Array.from({ length: 12 }, (_, index) => String(index + 1));
+const DORM_BUNK_COLUMNS = [
+  { key: "left", pairs: [["6", "5"], ["4", "3"], ["2", "1"]] },
+  { key: "right", pairs: [["12", "11"], ["10", "9"], ["8", "7"]] },
+];
 const dormRooms = computed(() => {
   const rooms = Array.from(new Set(dormBeds.value.map((bed) => bed.room).filter(Boolean))).sort();
   return rooms.map((room) => {
     const beds = dormBeds.value.filter((bed) => bed.room === room);
-    const labels = Array.from(new Set([...DORM_BED_LABELS, ...beds.map((bed) => bed.bed_label)]));
-    labels.sort((a, b) => {
-      const na = Number(a);
-      const nb = Number(b);
-      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
-      return a.localeCompare(b, "zh");
-    });
+    const findBed = (label: string) => beds.find((bed) => bed.bed_label === label) || null;
+    const slots = (label: string) => ({ label, bed: findBed(label) });
+    const columns = DORM_BUNK_COLUMNS.map((column) => ({
+      key: column.key,
+      bunks: column.pairs.map(([upperLabel, lowerLabel]) => ({
+        key: `${upperLabel}-${lowerLabel}`,
+        upper: slots(upperLabel),
+        lower: slots(lowerLabel),
+      })),
+    }));
     return {
       room,
       building: beds[0]?.building || "",
-      slots: labels.map((label) => ({
-        label,
-        bed: beds.find((bed) => bed.bed_label === label) || null,
-      })),
+      occupied: beds.length,
+      capacity: 12,
+      disciplineLeader: beds.find((bed) => bed.is_discipline_leader)?.student_detail?.name || "",
+      housekeepingLeader: beds.find((bed) => bed.is_housekeeping_leader)?.student_detail?.name || "",
+      columns,
     };
   });
 });
+
+function bedPositionLabel(label: string) {
+  const number = Number(label);
+  if (Number.isFinite(number)) return `${label}号床（${number % 2 === 0 ? "上" : "下"}）`;
+  return `${label}号床`;
+}
 
 const COURSE_PERIOD_ORDER = [
   "早读", "1", "2", "3", "4", "5", "6", "7", "8", "晚修1", "晚修2", "晚修3",
@@ -1370,62 +1383,73 @@ function exportSheet(sheet: string) {
         <div v-else class="dorm-rooms">
           <p class="duty-hint">双击床位可编辑；鼠标悬停显示右上角删除图标；点击空床可添加床位。</p>
           <section v-for="room in dormRooms" :key="room.room" class="dorm-room">
-            <div class="group-title">
-              <span class="group-badge">{{ room.room }}</span>
-              <span class="muted">{{ room.building ? `楼栋 ${room.building}` : "" }} · {{ room.slots.filter((slot) => slot.bed).length }} 人 / {{ room.slots.length }} 床</span>
-            </div>
-            <div class="bed-grid">
-              <div
-                v-for="slot in room.slots"
-                :key="slot.label"
-                class="bed-slot"
-                :class="{ 'bed-slot-empty': !slot.bed }"
-              >
-                <div
-                  v-if="slot.bed"
-                  class="bed-card"
-                  :tabindex="canWrite ? 0 : -1"
-                  :title="canWrite ? '双击编辑；悬停显示删除' : ''"
-                  @dblclick="canWrite && slot.bed && openBed(slot.bed)"
-                  @keydown.enter="canWrite && slot.bed && openBed(slot.bed)"
-                >
-                  <button
-                    v-if="canWrite"
-                    type="button"
-                    class="icon-delete bed-delete"
-                    title="删除"
-                    aria-label="删除"
-                    @click.stop="slot.bed && removeBed(slot.bed)"
-                    @dblclick.stop
-                  >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
-                    </svg>
-                  </button>
-                  <div class="bed-head">
-                    <span class="bed-type">{{ slot.bed.upper ? "上铺" : "下铺" }}</span>
-                    <span class="muted">{{ slot.bed.bed_label }}号床</span>
-                  </div>
-                  <div class="bed-person" :class="{ unassigned: !slot.bed.student_detail }">{{ slot.bed.student_detail?.name || "待指定" }}</div>
-                  <div class="bed-tags">
-                    <el-tag v-if="slot.bed.is_discipline_leader" size="small" type="warning" effect="plain">纪律舍长</el-tag>
-                    <el-tag v-if="slot.bed.is_housekeeping_leader" size="small" type="success" effect="plain">内务舍长</el-tag>
-                    <el-tag v-if="slot.bed.duty_group" size="small" effect="plain">值日 {{ slot.bed.duty_group }}</el-tag>
+            <div class="dorm-board">
+              <div class="dorm-board-head">
+                <div class="dorm-board-title">
+                  <p class="dorm-board-eyebrow">宿舍床位值日安排表</p>
+                  <h3>
+                    <span class="dorm-room-badge">{{ room.room }}</span>
+                    <span class="dorm-board-meta">{{ room.building }}座 · {{ workspace.currentClass?.name }}</span>
+                  </h3>
+                </div>
+                <span class="dorm-occupancy">{{ room.occupied }} 人 / {{ room.capacity }} 床</span>
+              </div>
+              <div class="dorm-leaders">
+                <span>纪律舍长：{{ room.disciplineLeader || "待指定" }}</span>
+                <span>内务舍长：{{ room.housekeepingLeader || "待指定" }}</span>
+              </div>
+              <div class="dorm-bunk-layout">
+                <div v-for="column in room.columns" :key="column.key" class="dorm-bunk-column">
+                  <div v-for="bunk in column.bunks" :key="bunk.key" class="dorm-bunk">
+                    <div
+                      v-for="slot in [bunk.upper, bunk.lower]"
+                      :key="slot.label"
+                      class="dorm-bunk-row"
+                      :class="{ 'dorm-bunk-upper': slot === bunk.upper, 'dorm-bunk-empty': !slot.bed }"
+                    >
+                      <div class="dorm-bed-label">{{ bedPositionLabel(slot.label) }}</div>
+                      <div class="dorm-bed-slot">
+                        <div
+                          v-if="slot.bed"
+                          class="bed-card"
+                          :tabindex="canWrite ? 0 : -1"
+                          :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                          @dblclick="canWrite && slot.bed && openBed(slot.bed)"
+                          @keydown.enter="canWrite && slot.bed && openBed(slot.bed)"
+                        >
+                          <button
+                            v-if="canWrite"
+                            type="button"
+                            class="icon-delete bed-delete"
+                            title="删除"
+                            aria-label="删除"
+                            @click.stop="slot.bed && removeBed(slot.bed)"
+                            @dblclick.stop
+                          >
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
+                            </svg>
+                          </button>
+                          <span class="bed-person" :class="{ unassigned: !slot.bed.student_detail }">{{ slot.bed.student_detail?.name || "待指定" }}</span>
+                          <span v-if="slot.bed.duty_group" class="bed-duty">值日 {{ slot.bed.duty_group }}</span>
+                        </div>
+                        <template v-else>
+                          <button
+                            v-if="canWrite"
+                            type="button"
+                            class="bed-empty"
+                            @click="openBed(null, room.room, slot.label)"
+                          >
+                            <span class="bed-empty-hint">＋ 添加</span>
+                          </button>
+                          <span v-else class="bed-empty-readonly">空</span>
+                        </template>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <template v-else>
-                  <button
-                    v-if="canWrite"
-                    type="button"
-                    class="bed-empty"
-                    @click="openBed(null, room.room, slot.label)"
-                  >
-                    <span>{{ slot.label }}号床</span>
-                    <span class="bed-empty-hint">＋ 添加</span>
-                  </button>
-                  <span v-else class="bed-empty-readonly">{{ slot.label }}号床 · 空</span>
-                </template>
               </div>
+              <div class="dorm-door">门口</div>
             </div>
           </section>
         </div>
@@ -2147,52 +2171,136 @@ function exportSheet(sheet: string) {
 .dorm-rooms {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 22px;
 }
 .dorm-room {
+  min-width: 0;
+}
+.dorm-board {
+  padding: 20px 24px 18px;
+  border: 1px solid #e6ece7;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgba(39, 66, 52, 0.035);
+}
+.dorm-board-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dorm-board-title {
+  min-width: 0;
+}
+.dorm-board-eyebrow {
+  margin-bottom: 5px;
+  color: #7a8a80;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+.dorm-board-title h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 650;
+}
+.dorm-room-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.dorm-board-meta {
+  color: #75817a;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.dorm-occupancy {
+  flex: 0 0 auto;
+  padding-top: 4px;
+  color: #75817a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dorm-leaders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-top: 8px;
+  color: #75817a;
+  font-size: 12px;
+}
+.dorm-bunk-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px;
+  margin-top: 16px;
+}
+.dorm-bunk-column {
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
-.bed-grid {
+.dorm-bunk {
+  overflow: hidden;
+  border: 1px solid #dfe7e2;
+  border-radius: 10px;
+  background: #fff;
+}
+.dorm-bunk-row {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px;
+  grid-template-columns: 112px minmax(0, 1fr);
+  min-height: 56px;
+  border-bottom: 1px solid #edf0ee;
 }
-.bed-slot {
+.dorm-bunk-row:last-child {
+  border-bottom: 0;
+}
+.dorm-bunk-upper {
+  background: #f7faf8;
+}
+.dorm-bed-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border-right: 1px solid #edf0ee;
+  background: #f4f8f5;
+  color: #65756b;
+  font-size: 12px;
+  text-align: center;
+}
+.dorm-bed-slot {
+  display: flex;
+  align-items: center;
   min-width: 0;
+  padding: 4px 6px;
 }
 .bed-card {
   position: relative;
-  min-height: 88px;
-  padding: 9px 22px 9px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-fill-color-blank);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 30px 6px 10px;
+  border-radius: 6px;
   cursor: pointer;
   outline: none;
   user-select: none;
 }
 .bed-card:hover {
-  border-color: var(--el-color-primary-light-7);
   background: var(--el-color-primary-light-9);
 }
 .bed-card:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 1px;
 }
-.bed-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.bed-type {
-  color: var(--el-color-primary);
-  font-size: 12px;
-  font-weight: 600;
-}
 .bed-person {
-  margin-top: 4px;
   font-size: 14px;
   font-weight: 600;
   word-break: break-all;
@@ -2201,26 +2309,24 @@ function exportSheet(sheet: string) {
   color: var(--el-text-color-placeholder);
   font-weight: normal;
 }
-.bed-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
+.bed-duty {
+  margin-left: auto;
+  color: #75817a;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .bed-empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
   width: 100%;
-  min-height: 88px;
-  border: 1px dashed var(--el-border-color);
-  border-radius: 8px;
+  min-height: 46px;
+  border: 1px dashed #d8e2dc;
+  border-radius: 6px;
   background: transparent;
-  color: var(--el-text-color-placeholder);
+  color: #9aa8a0;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
 }
 .bed-empty:hover {
   border-color: var(--el-color-primary);
@@ -2233,11 +2339,42 @@ function exportSheet(sheet: string) {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 88px;
-  border: 1px dashed var(--el-border-color-lighter);
-  border-radius: 8px;
+  width: 100%;
+  min-height: 46px;
+  border: 1px dashed #e2e8e4;
+  border-radius: 6px;
   color: var(--el-text-color-placeholder);
-  font-size: 13px;
+  font-size: 12px;
+}
+.dorm-door {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  margin-top: 12px;
+  padding: 5px 10px;
+  border: 1px dashed #d8c9a1;
+  border-radius: 6px;
+  background: #fbf7ef;
+  color: #9a7a47;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+}
+@media (max-width: 760px) {
+  .dorm-bunk-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .dorm-board {
+    padding: 16px 14px;
+  }
+  .dorm-board-head {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dorm-occupancy {
+    padding-top: 0;
+  }
 }
 .course-matrix-wrap {
   overflow-x: auto;
