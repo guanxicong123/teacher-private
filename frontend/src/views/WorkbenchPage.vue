@@ -412,15 +412,15 @@ watch(
   margin-bottom: 18px;
 }
 .wb-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.wb-side {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(310px, 0.85fr);
   gap: 18px;
   align-items: start;
-}
-.wb-side {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
   min-width: 0;
 }
 .wb-card {
@@ -430,9 +430,6 @@ watch(
   background: #fff;
   box-shadow: 0 14px 40px rgba(39, 66, 52, 0.045);
   animation: wb-rise 0.42s ease both;
-}
-.wb-card-courses {
-  min-height: 100%;
 }
 .wb-side .wb-card:nth-child(2) {
   animation-delay: 0.06s;
@@ -706,12 +703,8 @@ watch(
   }
 }
 @media (max-width: 1024px) {
-  .wb-layout {
-    grid-template-columns: 1fr;
-  }
   .wb-side {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 760px) {
@@ -722,6 +715,7 @@ watch(
   }
   .wb-side {
     display: flex;
+    flex-direction: column;
   }
   .wb-course-groups {
     grid-template-columns: 1fr;
