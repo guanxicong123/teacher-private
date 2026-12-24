@@ -766,9 +766,21 @@ test("class affairs: maintain roles, items, duty roster and export original shee
     .filter({ hasText: "事件学生甲" })
     .first();
   const deleteButton = dutyEntry.getByRole("button", { name: "删除", exact: true });
+  const entryBeforeHover = await dutyEntry.boundingBox();
   await expect(deleteButton).toBeHidden();
   await dutyEntry.hover();
   await expect(deleteButton).toBeVisible();
+  const entryAfterHover = await dutyEntry.boundingBox();
+  expect(entryAfterHover!.height).toBe(entryBeforeHover!.height);
+  const deleteButtonBox = await deleteButton.boundingBox();
+  expect(deleteButtonBox!.width).toBeLessThanOrEqual(24);
+  expect((await deleteButton.innerText()).trim()).toBe("");
+  expect(deleteButtonBox!.x).toBeGreaterThan(
+    entryAfterHover!.x + entryAfterHover!.width / 2,
+  );
+  expect(deleteButtonBox!.y).toBeLessThan(
+    entryAfterHover!.y + entryAfterHover!.height / 2,
+  );
   await dutyEntry.dblclick();
   const editDutyDialog = page.getByRole("dialog", { name: "编辑排班" });
   await expect(editDutyDialog).toBeVisible();

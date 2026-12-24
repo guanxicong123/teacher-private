@@ -494,9 +494,32 @@ function exportSheet(sheet: string) {
                           @keydown.enter="canWrite && openDuty(entry)"
                         >
                           <span class="duty-names">{{ dutyStudentNames(entry) || "待指定" }}</span>
-                          <span v-if="canWrite" class="duty-actions">
-                            <el-button link type="danger" size="small" @click.stop="removeDuty(entry)">删除</el-button>
-                          </span>
+                          <button
+                            v-if="canWrite"
+                            type="button"
+                            class="duty-delete"
+                            title="删除"
+                            aria-label="删除"
+                            @click.stop="removeDuty(entry)"
+                            @dblclick.stop
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              width="14"
+                              height="14"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4h8v2" />
+                              <path d="M19 6l-1 14H6L5 6" />
+                              <path d="M10 11v6M14 11v6" />
+                            </svg>
+                          </button>
                         </div>
                       </template>
                       <span v-else class="empty-cell">—</span>
@@ -708,9 +731,8 @@ function exportSheet(sheet: string) {
   color: var(--el-text-color-regular);
 }
 .duty-entry {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  position: relative;
+  display: block;
   margin: -4px -6px;
   padding: 4px 6px;
   border-radius: 4px;
@@ -728,18 +750,52 @@ function exportSheet(sheet: string) {
   outline-offset: 1px;
 }
 .duty-names {
+  display: block;
   font-weight: 600;
   line-height: 1.5;
   word-break: break-all;
 }
-.duty-actions {
-  display: none;
-  align-items: center;
-  gap: 2px;
+.duty-entry.can-edit .duty-names {
+  padding-right: 20px;
 }
-.duty-entry:hover .duty-actions,
-.duty-entry:focus-within .duty-actions {
+.duty-delete {
+  position: absolute;
+  top: 1px;
+  right: 1px;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--el-color-danger);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+.duty-entry:hover .duty-delete,
+.duty-entry:focus-within .duty-delete {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.duty-delete:hover {
+  background: var(--el-color-danger-light-9);
+}
+.duty-delete:focus-visible {
+  outline: 2px solid var(--el-color-danger);
+  outline-offset: 1px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.duty-delete svg {
+  display: block;
 }
 .duty-hint {
   margin: -4px 0 0;
