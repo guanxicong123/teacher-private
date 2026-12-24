@@ -156,6 +156,23 @@ const roleGroups = computed(() =>
     .filter((group) => group.positions.length > 0),
 );
 
+async function fetchAll<T>(path: string) {
+  const results: T[] = [];
+  let next: string | null = path;
+  while (next) {
+    const response = await api.get<{ results: T[]; next: string | null }>(next);
+    const data: { results: T[]; next: string | null } = response.data;
+    results.push(...data.results);
+    if (data.next) {
+      const parsed: URL = new URL(data.next, window.location.origin);
+      next = `${parsed.pathname.replace(/^\/?api\//, "").replace(/^\//, "")}${parsed.search}`;
+    } else {
+      next = null;
+    }
+  }
+  return results;
+}
+
 const dutyWeekdays = computed(() =>
   weekdayOptions.filter((day) =>
     duties.value.some((duty) => duty.weekday === day.value),
@@ -302,10 +319,7 @@ function dutyEntries(
 
 async function loadStudents() {
   if (!classId.value) return;
-  const { data } = await api.get<{ results: Student[] }>(
-    `classes/${classId.value}/students/`,
-  );
-  students.value = data.results;
+  students.value = await fetchAll<Student>(`classes/${classId.value}/students/`);
 }
 
 async function loadAll() {
@@ -313,20 +327,20 @@ async function loadAll() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [rolesData, itemsData, dutiesData, plansData, bedsData, coursesData] = await Promise.all([
-      api.get<{ results: ClassRole[] }>(`classes/${classId.value}/class-affairs/roles/`),
-      api.get<{ results: ItemPurchase[] }>(`classes/${classId.value}/class-affairs/items/`),
-      api.get<{ results: DutyAssignment[] }>(`classes/${classId.value}/class-affairs/duties/`),
-      api.get<{ results: SeatingPlan[] }>(`classes/${classId.value}/class-affairs/seating-plans/`),
-      api.get<{ results: DormBed[] }>(`classes/${classId.value}/class-affairs/dorm-beds/`),
-      api.get<{ results: CourseEntry[] }>(`classes/${classId.value}/class-affairs/courses/`),
+    const [rolesList, itemsList, dutiesList, plansList, bedsList, coursesList] = await Promise.all([
+      fetchAll<ClassRole>(`classes/${classId.value}/class-affairs/roles/`),
+      fetchAll<ItemPurchase>(`classes/${classId.value}/class-affairs/items/`),
+      fetchAll<DutyAssignment>(`classes/${classId.value}/class-affairs/duties/`),
+      fetchAll<SeatingPlan>(`classes/${classId.value}/class-affairs/seating-plans/`),
+      fetchAll<DormBed>(`classes/${classId.value}/class-affairs/dorm-beds/`),
+      fetchAll<CourseEntry>(`classes/${classId.value}/class-affairs/courses/`),
     ]);
-    roles.value = rolesData.data.results;
-    items.value = itemsData.data.results;
-    duties.value = dutiesData.data.results;
-    seatingPlans.value = plansData.data.results;
-    dormBeds.value = bedsData.data.results;
-    courses.value = coursesData.data.results;
+    roles.value = rolesList;
+    items.value = itemsList;
+    duties.value = dutiesList;
+    seatingPlans.value = plansList;
+    dormBeds.value = bedsList;
+    courses.value = coursesList;
     if (!seatingPlans.value.some((plan) => plan.id === currentPlanId.value)) {
       currentPlanId.value = seatingPlans.value[0]?.id || "";
     }
@@ -343,10 +357,9 @@ async function loadSeats() {
     seats.value = [];
     return;
   }
-  const { data } = await api.get<{ results: Seat[] }>(
+  seats.value = await fetchAll<Seat>(
     `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/`,
   );
-  seats.value = data.results;
 }
 
 async function initialize() {
