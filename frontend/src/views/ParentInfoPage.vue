@@ -326,27 +326,37 @@ async function selectBatch(batchId: string) {
           @keyup.enter="loadResponses"
           @clear="loadResponses"
         />
-        <el-input
+        <el-select
+          id="parent-filter-gender"
           v-model="filterGender"
           placeholder="性别"
           clearable
-          @keyup.enter="loadResponses"
-          @clear="loadResponses"
-        />
-        <el-input
+          @change="loadResponses"
+        >
+          <el-option label="男" value="男" />
+          <el-option label="女" value="女" />
+          <el-option label="其他" value="其他" />
+        </el-select>
+        <el-select
+          id="parent-filter-committee"
           v-model="filterCommittee"
           placeholder="家委意愿"
           clearable
-          @keyup.enter="loadResponses"
-          @clear="loadResponses"
-        />
-        <el-input
+          @change="loadResponses"
+        >
+          <el-option label="是" value="是" />
+          <el-option label="否" value="否" />
+        </el-select>
+        <el-select
+          id="parent-filter-psych"
           v-model="filterPsych"
           placeholder="心理跟进"
           clearable
-          @keyup.enter="loadResponses"
-          @clear="loadResponses"
-        />
+          @change="loadResponses"
+        >
+          <el-option label="需要" value="需要" />
+          <el-option label="不需要" value="不需要" />
+        </el-select>
         <el-button @click="loadResponses">查询</el-button>
         <el-button text @click="resetFilters(); loadResponses()">重置</el-button>
         <el-button
@@ -509,7 +519,7 @@ async function selectBatch(batchId: string) {
         <el-form-item label="能否参加综合实践"><el-input v-model="responseForm.activity_eligible" type="textarea" :rows="2" /></el-form-item>
         <el-form-item label="近两周传染病"><el-input v-model="responseForm.recent_infectious_disease" type="textarea" :rows="2" /></el-form-item>
         <el-form-item label="心理疾病"><el-input v-model="responseForm.psychological_diagnosis" type="textarea" :rows="2" /></el-form-item>
-        <el-form-item label="心理跟进"><el-input v-model="responseForm.psychological_follow_up" /></el-form-item>
+        <el-form-item label="心理跟进"><el-input id="parent-response-psych" v-model="responseForm.psychological_follow_up" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button :disabled="responseSaving" @click="responseDialog = false">取消</el-button>
@@ -539,6 +549,9 @@ async function selectBatch(batchId: string) {
 }
 .filter-row :deep(.el-input) {
   width: 180px;
+}
+.filter-row :deep(.el-select) {
+  width: 145px;
 }
 .dialog-error,
 .sensitive-tip {

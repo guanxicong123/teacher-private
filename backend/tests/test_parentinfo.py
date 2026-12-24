@@ -151,6 +151,22 @@ def test_parent_collection_response_upsert_and_filters(school):
     assert admin.get(f"{responses_url}?gender=女").json()["count"] == 1
     assert admin.get(f"{responses_url}?gender=男").json()["count"] == 0
     assert admin.get(f"{responses_url}?search=测试学生甲").json()["count"] == 1
+    second = admin.put(
+        f"{responses_url}{school['a2'].pk}/",
+        response_payload(psychological_follow_up="需要"),
+        content_type="application/json",
+    )
+    assert second.status_code == 201, second.json()
+    needs = admin.get(
+        responses_url, {"psychological_follow_up": "需要"}
+    ).json()
+    not_needs = admin.get(
+        responses_url, {"psychological_follow_up": "不需要"}
+    ).json()
+    assert needs["count"] == 1
+    assert needs["results"][0]["student"] == str(school["a2"].pk)
+    assert not_needs["count"] == 1
+    assert not_needs["results"][0]["student"] == str(a1.pk)
     updated = admin.put(
         detail_url,
         {**response_payload(), "gender": "男", "version": 1},

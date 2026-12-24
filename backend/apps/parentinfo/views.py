@@ -147,7 +147,9 @@ class ParentCollectionResponseView(APIView):
         ):
             value = request.query_params.get(field, "").strip()
             if value:
-                queryset = queryset.filter(**{f"{field}__icontains": value})
+                # These are short categorical answers (e.g. 需要 / 不需要);
+                # substring matching makes 需要 also match 不需要.
+                queryset = queryset.filter(**{field: value})
         data = ParentCollectionResponseSerializer(
             queryset, many=True, context={"request": request}
         ).data

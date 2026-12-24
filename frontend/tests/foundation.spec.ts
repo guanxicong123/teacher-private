@@ -695,12 +695,55 @@ test("parent info: create collection batch and edit one student response", async
     .click();
   await dialog.locator("#parent-response-fill-person").fill("家长甲");
   await dialog.locator("#parent-response-gender").fill("女");
+  await dialog.locator("#parent-response-psych").fill("不需要");
   await dialog.getByRole("button", { name: "保存家长信息", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("家长甲")).toBeVisible();
   await expect(
     page.locator(".el-table__body").getByText("事件学生甲", { exact: true }),
   ).toBeVisible();
+
+  await page.getByRole("button", { name: "新增家长信息", exact: true }).first().click();
+  const secondDialog = page.getByRole("dialog", { name: "家长信息" });
+  await secondDialog.locator("#parent-response-student").click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生乙" })
+    .first()
+    .click();
+  await secondDialog.locator("#parent-response-fill-person").fill("家长乙");
+  await secondDialog.locator("#parent-response-gender").fill("男");
+  await secondDialog.locator("#parent-response-psych").fill("需要");
+  await secondDialog
+    .getByRole("button", { name: "保存家长信息", exact: true })
+    .click();
+  await expect(secondDialog).toHaveCount(0);
+  await expect(page.locator(".el-table__body tbody tr")).toHaveCount(2);
+
+  await page
+    .locator("#parent-filter-psych")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: /^需要$/ })
+    .first()
+    .click();
+  await expect(page.locator(".el-table__body tbody tr")).toHaveCount(1);
+  await expect(page.locator(".el-table__body")).toContainText("家长乙");
+  await expect(page.locator(".el-table__body")).not.toContainText("家长甲");
+
+  await page
+    .locator("#parent-filter-psych")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: /^不需要$/ })
+    .first()
+    .click();
+  await expect(page.locator(".el-table__body tbody tr")).toHaveCount(1);
+  await expect(page.locator(".el-table__body")).toContainText("家长甲");
 
   await page.getByRole("button", { name: "退出登录", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill("user");
