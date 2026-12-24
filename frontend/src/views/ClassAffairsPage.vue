@@ -1515,6 +1515,7 @@ function exportSheet(sheet: string) {
           <div class="course-heading">
             <span>按星期 × 节次查看课程与教师</span>
             <span class="course-week-pill" :class="{ 'course-week-off': !weekInfo || weekInfo.week < 1 }">{{ courseWeekLabel }}</span>
+            <span class="course-start-label">开学日期</span>
             <el-date-picker
               :model-value="workspace.currentClass?.semester_start_date || ''"
               type="date"
@@ -2490,11 +2491,11 @@ function exportSheet(sheet: string) {
   line-height: 1.5;
   vertical-align: 1px;
 }
-.course-entry-off {
+.course-entry.course-entry-off {
   border: 1px dashed #e1e8e3;
   background: transparent;
 }
-.course-entry-off:hover {
+.course-entry.course-entry-off:hover {
   background: #f8faf8;
 }
 .course-entry-off .course-subject {
@@ -2508,6 +2509,10 @@ function exportSheet(sheet: string) {
   margin-top: 2px;
   color: #a5765a;
   font-size: 11px;
+}
+.course-start-label {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .course-matrix-wrap {
   overflow-x: auto;
