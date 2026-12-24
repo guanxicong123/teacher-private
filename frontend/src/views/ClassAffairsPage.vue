@@ -29,7 +29,7 @@ const categoryOptions = [
   { value: "dorm_leader", label: "舍长" },
   { value: "other", label: "其他" },
 ];
-const areaOptions = [
+const areaOptions: { value: DutyAssignment["area"]; label: string }[] = [
   { value: "classroom", label: "课室" },
   { value: "public_area", label: "公区" },
 ];
@@ -74,6 +74,45 @@ const dutyForm = reactive({
 
 const canWrite = computed(() => workspace.isAdmin && !workspace.currentClass?.archived);
 const classId = computed(() => workspace.selectedId || "");
+
+const roleGroups = computed(() =>
+  categoryOptions
+    .map((category) => ({
+      ...category,
+      roles: roles.value.filter((role) => role.category === category.value),
+    }))
+    .filter((group) => group.roles.length > 0),
+);
+
+const dutyWeekdays = computed(() =>
+  weekdayOptions.filter((day) =>
+    duties.value.some((duty) => duty.weekday === day.value),
+  ),
+);
+
+const dutyAreas = computed(() =>
+  areaOptions
+    .map((area) => {
+      const rows = duties.value.filter((duty) => duty.area === area.value);
+      return {
+        ...area,
+        tasks: Array.from(new Set(rows.map((duty) => duty.task))),
+        total: rows.length,
+      };
+    })
+    .filter((area) => area.total > 0),
+);
+
+function dutyEntries(
+  area: DutyAssignment["area"],
+  weekday: number,
+  task: string,
+) {
+  return duties.value.filter(
+    (duty) =>
+      duty.area === area && duty.weekday === weekday && duty.task === task,
+  );
+}
 
 async function loadStudents() {
   if (!classId.value) return;
@@ -125,10 +164,6 @@ onMounted(initialize);
 
 function studentLabel(student: Student) {
   return `${student.name}（${student.student_number}）`;
-}
-
-function weekdayLabel(weekday: number) {
-  return weekdayOptions.find((item) => item.value === weekday)?.label || String(weekday);
 }
 
 function dutyStudentNames(duty: DutyAssignment) {
@@ -343,39 +378,75 @@ function exportSheet(sheet: string) {
       <el-button text @click="loadAll">重新加载</el-button>
     </el-alert>
 
+    <div class="summary-grid">
+      <button class="summary-card" type="button" @click="activeTab = 'roles'">
+        <span class="summary-num">{{ roles.length }}</span>
+        <span class="summary-label">班干部岗位</span>
+        <span class="summary-hint">{{ roleGroups.length }} 个类别</span>
+      </button>
+      <button class="summary-card" type="button" @click="activeTab = 'items'">
+        <span class="summary-num">{{ items.length }}</span>
+        <span class="summary-label">物品购置</span>
+        <span class="summary-hint">物品、规格、数量、用途</span>
+      </button>
+      <button class="summary-card" type="button" @click="activeTab = 'duties'">
+        <span class="summary-num">{{ duties.length }}</span>
+        <span class="summary-label">值日排班</span>
+        <span class="summary-hint">按星期 × 清洁任务</span>
+      </button>
+    </div>
+
     <el-tabs v-model="activeTab">
-      <el-tab-pane label="班干部" name="roles">
+      <el-tab-pane :label="`班干部（${roles.length}）`" name="roles">
         <div class="section-head">
           <span>班委、科代表、组长、舍长等岗位</span>
           <el-button type="primary" :disabled="!canWrite" @click="openRole()">新增岗位</el-button>
         </div>
         <el-empty v-if="!roles.length" description="暂无班干部" />
-        <el-table v-else :data="roles" row-key="id" aria-label="班干部列表">
-          <el-table-column prop="category_display" label="类别" width="110" />
-          <el-table-column prop="role_name" label="职务" min-width="140" />
-          <el-table-column label="学生" min-width="120">
-            <template #default="{ row }">{{ row.student_detail?.name || "—" }}</template>
-          </el-table-column>
-          <el-table-column prop="note" label="备注" min-width="140" />
-          <el-table-column label="操作" width="120" align="right">
-            <template #default="{ row }">
-              <el-button link type="primary" :disabled="!canWrite" @click="openRole(row)">编辑</el-button>
-              <el-button link type="danger" :disabled="!canWrite" @click="removeRole(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div v-else class="role-groups">
+          <section v-for="group in roleGroups" :key="group.value" class="role-group">
+            <div class="group-title">
+              <span class="group-badge">{{ group.label }}</span>
+              <span class="muted">{{ group.roles.length }} 个岗位</span>
+            </div>
+            <div class="role-grid">
+              <div v-for="role in group.roles" :key="role.id" class="role-card">
+                <div class="role-main">
+                  <span class="role-name">{{ role.role_name }}</span>
+                  <span
+                    class="role-person"
+                    :class="{ 'unassigned': !role.student_detail }"
+                  >{{ role.student_detail?.name || "待指定" }}</span>
+                </div>
+                <p v-if="role.note" class="role-note">{{ role.note }}</p>
+                <div class="role-actions">
+                  <el-button link type="primary" :disabled="!canWrite" @click="openRole(role)">编辑</el-button>
+                  <el-button link type="danger" :disabled="!canWrite" @click="removeRole(role)">删除</el-button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
       </el-tab-pane>
 
-      <el-tab-pane label="物品购置" name="items">
+      <el-tab-pane :label="`物品购置（${items.length}）`" name="items">
         <div class="section-head">
           <span>物品、规格、数量、用途清单</span>
           <el-button type="primary" :disabled="!canWrite" @click="openItem()">新增物品</el-button>
         </div>
         <el-empty v-if="!items.length" description="暂无物品" />
-        <el-table v-else :data="items" row-key="id" aria-label="物品购置列表">
-          <el-table-column prop="name" label="物品" min-width="140" />
+        <el-table v-else :data="items" row-key="id" aria-label="物品购置列表" class="items-table">
+          <el-table-column type="index" label="序号" width="70" />
+          <el-table-column label="物品" min-width="140">
+            <template #default="{ row }"><strong>{{ row.name }}</strong></template>
+          </el-table-column>
           <el-table-column prop="spec" label="规格" min-width="120" />
-          <el-table-column prop="quantity" label="数量" width="100" />
+          <el-table-column label="数量" width="100">
+            <template #default="{ row }">
+              <el-tag v-if="row.quantity" effect="plain">{{ row.quantity }}</el-tag>
+              <span v-else class="muted">—</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="purpose" label="用途" min-width="140" />
           <el-table-column label="操作" width="120" align="right">
             <template #default="{ row }">
@@ -386,28 +457,51 @@ function exportSheet(sheet: string) {
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="值日排班" name="duties">
+      <el-tab-pane :label="`值日排班（${duties.length}）`" name="duties">
         <div class="section-head">
           <span>课室/公区清洁任务与学生</span>
           <el-button type="primary" :disabled="!canWrite" @click="openDuty()">新增排班</el-button>
         </div>
         <el-empty v-if="!duties.length" description="暂无值日排班" />
-        <el-table v-else :data="duties" row-key="id" aria-label="值日排班列表">
-          <el-table-column label="星期" width="100">
-            <template #default="{ row }">{{ weekdayLabel(row.weekday) }}</template>
-          </el-table-column>
-          <el-table-column prop="area_display" label="区域" width="100" />
-          <el-table-column prop="task" label="清洁任务" min-width="180" />
-          <el-table-column label="学生" min-width="180">
-            <template #default="{ row }">{{ dutyStudentNames(row) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="120" align="right">
-            <template #default="{ row }">
-              <el-button link type="primary" :disabled="!canWrite" @click="openDuty(row)">编辑</el-button>
-              <el-button link type="danger" :disabled="!canWrite" @click="removeDuty(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div v-else class="duty-sections">
+          <section v-for="area in dutyAreas" :key="area.value" class="duty-area">
+            <div class="group-title">
+              <span class="group-badge">{{ area.label }}</span>
+              <span class="muted">{{ area.total }} 项安排</span>
+            </div>
+            <div class="duty-matrix-wrap">
+              <table class="duty-matrix">
+                <thead>
+                  <tr>
+                    <th class="task-col">清洁任务</th>
+                    <th v-for="day in dutyWeekdays" :key="day.value">{{ day.label }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="task in area.tasks" :key="task">
+                    <th class="task-col">{{ task }}</th>
+                    <td v-for="day in dutyWeekdays" :key="day.value">
+                      <template v-if="dutyEntries(area.value, day.value, task).length">
+                        <div
+                          v-for="entry in dutyEntries(area.value, day.value, task)"
+                          :key="entry.id"
+                          class="duty-entry"
+                        >
+                          <span class="duty-names">{{ dutyStudentNames(entry) || "待指定" }}</span>
+                          <span class="duty-actions">
+                            <el-button link type="primary" size="small" :disabled="!canWrite" @click="openDuty(entry)">编辑</el-button>
+                            <el-button link type="danger" size="small" :disabled="!canWrite" @click="removeDuty(entry)">删除</el-button>
+                          </span>
+                        </div>
+                      </template>
+                      <span v-else class="empty-cell">—</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       </el-tab-pane>
     </el-tabs>
 
@@ -464,5 +558,174 @@ function exportSheet(sheet: string) {
 }
 .dialog-error {
   margin-bottom: 12px;
+}
+.muted {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 14px 16px;
+  text-align: left;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.summary-card:hover {
+  border-color: var(--el-color-primary-light-5);
+  box-shadow: var(--el-box-shadow-light);
+}
+.summary-num {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--el-color-primary);
+  line-height: 1.2;
+}
+.summary-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.summary-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.role-groups,
+.duty-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.group-badge {
+  padding: 2px 10px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.role-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-fill-color-blank);
+}
+.role-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.role-name {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.role-person {
+  font-size: 15px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.role-person.unassigned {
+  color: var(--el-text-color-placeholder);
+  font-weight: normal;
+}
+.role-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.role-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.duty-matrix-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.duty-matrix {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--el-bg-color);
+}
+.duty-matrix th,
+.duty-matrix td {
+  padding: 8px 10px;
+  vertical-align: top;
+  text-align: left;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-right: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+.duty-matrix td:last-child,
+.duty-matrix th:last-child {
+  border-right: 0;
+}
+.duty-matrix tbody tr:last-child th,
+.duty-matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+.duty-matrix thead th {
+  background: var(--el-fill-color-light);
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+  text-align: center;
+}
+.duty-matrix .task-col {
+  width: 180px;
+  background: var(--el-fill-color-blank);
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+.duty-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.duty-names {
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.duty-actions {
+  display: flex;
+  gap: 2px;
+}
+.empty-cell {
+  color: var(--el-text-color-placeholder);
+}
+.items-table {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -734,7 +734,7 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   await roleDialog.locator("#role-name").fill("班长");
   await roleDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(roleDialog).toHaveCount(0);
-  await expect(page.locator(".el-table__body").getByText("班长", { exact: true })).toBeVisible();
+  await expect(page.locator(".role-card").getByText("班长", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: "物品购置" }).click();
   await page.getByRole("button", { name: "新增物品", exact: true }).click();
@@ -760,7 +760,7 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   await dutyDialog.getByRole("heading", { name: "新增排班" }).click();
   await dutyDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dutyDialog).toHaveCount(0);
-  await expect(page.locator(".el-table__body").getByText("黑板", { exact: true })).toBeVisible();
+  await expect(page.locator(".duty-matrix").getByText("黑板", { exact: true })).toBeVisible();
 
   const exportWait = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出值日表", exact: true }).click();
