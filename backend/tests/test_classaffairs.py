@@ -227,6 +227,16 @@ def test_class_affairs_original_template_export(school):
         content_type="application/json",
     )
     admin.post(
+        f"{base}courses/",
+        {"weekday": 1, "period": "2", "subject": "道法", "week_mode": "单"},
+        content_type="application/json",
+    )
+    admin.post(
+        f"{base}courses/",
+        {"weekday": 1, "period": "2", "subject": "历史", "week_mode": "双"},
+        content_type="application/json",
+    )
+    admin.post(
         f"{base}dorm-beds/",
         {"building": "D", "room": "D502", "bed_label": "1", "upper": False, "student": str(a2.pk)},
         content_type="application/json",
@@ -260,6 +270,7 @@ def test_class_affairs_original_template_export(school):
     assert course_response.status_code == 200
     course_wb = load_workbook(io.BytesIO(response_bytes(course_response)))["课程表X1"]
     assert course_wb["D5"].value == "数学 测试老师"
+    assert course_wb["D6"].value == "道法（单）\n历史（双）"
 
     dorm_response = admin.get(f"{base}exports/D502宿舍/")
     assert dorm_response.status_code == 200

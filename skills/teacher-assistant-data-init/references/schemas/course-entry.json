@@ -1,10 +1,10 @@
 {
-  "schema_version": "1.1",
-  "system_version": "0.6.7",
+  "schema_version": "1.2",
+  "system_version": "0.6.13",
   "entity": "course_entry",
   "entity_label": "课程表",
   "scope": "classroom",
-  "match_keys": ["weekday", "period"],
+  "match_keys": ["weekday", "period", "week_mode"],
   "preferred_match_keys": ["id"],
   "write_roles": ["SUPER_ADMIN"],
   "read_roles": ["SUPER_ADMIN"],
@@ -15,7 +15,7 @@
     {"name": "end_time", "label": "结束时间", "type": "string", "required": false, "max_length": 20},
     {"name": "subject", "label": "课程/活动", "type": "string", "required": false, "max_length": 120},
     {"name": "teacher", "label": "教师", "type": "string", "required": false, "max_length": 80},
-    {"name": "week_mode", "label": "单双周/临时", "type": "string", "required": false, "max_length": 20},
+    {"name": "week_mode", "label": "单双周", "type": "string", "required": false, "max_length": 20, "values": ["", "单", "双"], "notes": "空=每周；单=单周；双=双周。同一 weekday+period 可以同时存在一条单周与一条双周课程。"},
     {"name": "remark", "label": "备注", "type": "string", "required": false, "max_length": 200}
   ],
   "source_layout": {
@@ -37,7 +37,8 @@
       "晚修2": ["19:30", "20:20"],
       "晚修3": ["20:30", "21:00"]
     },
-    "cell_value_parsing": "课程格的值通常是多行文本：第一行为课程/活动，其余行合并为教师姓名（例如“数学\\n张老师”）；若同一格含“/”或明确单双周标记，应保留为 week_mode 或备注，不猜。",
+    "cell_value_parsing": "课程格的值通常是多行文本：第一行为课程/活动，其余行合并为教师姓名（例如“数学\\n张老师”）。如果一行带明确“（单）”或“（双）”标记，要把它拆成独立 CourseEntry：去掉标记文字作为 subject，week_mode 分别为“单”或“双”；同一格可拆成多条（例如“道法（单）\\n历史（双）” → 道法/单 + 历史/双），不能把第二行当教师。",
+    "week_mode_rule": "第一周从班级的 semester_start_date（开学日期）开始计算：week = floor((当天 - 开学日)/7)+1。奇数为单周、偶数为双周。单周只上 week_mode=单 或空（每周）的课程；双周只上 week_mode=双 或空（每周）的课程。",
     "empty_cells": "空白格/午休等非课程行不导入；不要因某格为空删除已有 CourseEntry。"
   },
   "api": {
@@ -48,8 +49,9 @@
     "create_body": ["weekday", "period", "start_time", "end_time", "subject", "teacher", "week_mode", "remark"],
     "update_requires_version": true
   },
-  "notes": "按 (weekday, period) 匹配。period 按 period_rows 映射，不要用 1–12 的行号直接当节次。源表每次只写一门课；同一星期/节次若有多条（单双周/临时）应分别保留 week_mode 并确认，不要覆盖已有另一条记录。",
+  "notes": "按 (weekday, period, week_mode) 匹配。period 按 period_rows 映射，不要用 1–12 的行号直接当节次。源表同一格的多条单/双周课程要分别保留 week_mode，不要互相覆盖；导出原表时同一格内按“科目（单）\\n科目（双）”合并回写。",
   "changelog": [
+    {"version": "1.2", "system_version": "0.6.13", "date": "2026-12-25", "changes": ["纠正单双周语义：按开学第1周计算奇偶周，单/双周课程为独立记录", "匹配键加入 week_mode；导出按原表合并单双周标记"]},
     {"version": "1.1", "system_version": "0.6.7", "date": "2026-12-25", "changes": ["补全课程表星期列、节次行映射、时间段与课程/教师拆分规则", "明确空值不删除和单双周记录处理"]},
     {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["课程表结构数据字段字典"]}
   ]

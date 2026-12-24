@@ -11,6 +11,7 @@ export interface Classroom {
   name: string;
   archived: boolean;
   description?: string;
+  semester_start_date?: string | null;
   version?: number;
   student_count?: number;
 }

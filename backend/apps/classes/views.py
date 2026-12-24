@@ -29,6 +29,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "description",
+            "semester_start_date",
             "archived",
             "version",
             "student_count",

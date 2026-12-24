@@ -46,9 +46,34 @@ function orderOf(course: CourseEntry) {
   return index >= 0 ? index : 999;
 }
 
+function normalizeWeekMode(value: string) {
+  const normalized = value.replace(/[\s周]/g, "");
+  if (normalized === "单" || normalized === "单数") return "单";
+  if (normalized === "双" || normalized === "双数") return "双";
+  return "";
+}
+
+const weekInfo = computed(() => {
+  const start = workspace.currentClass?.semester_start_date;
+  if (!start) return null;
+  const [year, month, day] = start.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const today = now.value;
+  const startTime = Date.UTC(year, month - 1, day);
+  const todayTime = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const week = Math.floor((todayTime - startTime) / 86400000 / 7) + 1;
+  return { week, mode: week > 0 ? (week % 2 === 1 ? "单" : "双") : "" };
+});
+
+function isCourseActive(course: CourseEntry) {
+  const mode = normalizeWeekMode(course.week_mode);
+  const currentMode = weekInfo.value?.mode || "";
+  return !mode || !currentMode || mode === currentMode;
+}
+
 const todayCourses = computed(() =>
   courses.value
-    .filter((course) => course.weekday === now.value.getDay())
+    .filter((course) => course.weekday === now.value.getDay() && isCourseActive(course))
     .sort((a, b) => orderOf(a) - orderOf(b)),
 );
 const todayDuties = computed(() =>

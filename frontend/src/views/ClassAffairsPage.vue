@@ -30,6 +30,8 @@ const currentPlanId = ref("");
 const seats = ref<Seat[]>([]);
 const dormBeds = ref<DormBed[]>([]);
 const courses = ref<CourseEntry[]>([]);
+const calendarToday = ref(new Date());
+const semesterSaving = ref(false);
 
 const categoryOptions = [
   { value: "committee", label: "班委" },
@@ -317,10 +319,63 @@ const coursePeriods = computed(() => {
   return [...COURSE_PERIOD_ORDER.filter((period) => present.has(period)), ...extras];
 });
 
+function normalizeWeekMode(value: string | undefined | null) {
+  const normalized = (value || "").replace(/[\s周]/g, "");
+  if (normalized === "单" || normalized === "单数") return "单";
+  if (normalized === "双" || normalized === "双数") return "双";
+  return "";
+}
+
+const weekInfo = computed(() => {
+  const start = workspace.currentClass?.semester_start_date;
+  if (!start) return null;
+  const [year, month, day] = start.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const startTime = Date.UTC(year, month - 1, day);
+  const today = calendarToday.value;
+  const todayTime = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const week = Math.floor((todayTime - startTime) / 86400000 / 7) + 1;
+  return {
+    week,
+    mode: week > 0 ? (week % 2 === 1 ? "单" : "双") : "",
+  };
+});
+
+const courseWeekLabel = computed(() => {
+  const info = weekInfo.value;
+  if (!info) return "未设置开学日期";
+  if (info.week < 1) return "尚未开学";
+  return `第${info.week}周 · ${info.mode}周`;
+});
+
+function isCourseActive(course: CourseEntry) {
+  const mode = normalizeWeekMode(course.week_mode);
+  const currentMode = weekInfo.value?.mode || "";
+  return !mode || !currentMode || mode === currentMode;
+}
+
 function courseEntries(weekday: number, period: string) {
-  return courses.value.filter(
-    (course) => course.weekday === weekday && course.period === period,
-  );
+  return courses.value
+    .filter((course) => course.weekday === weekday && course.period === period)
+    .sort((a, b) => Number(isCourseActive(b)) - Number(isCourseActive(a)));
+}
+
+async function saveSemesterStart(value: string | null) {
+  if (!canWrite.value || !workspace.currentClass) return;
+  semesterSaving.value = true;
+  try {
+    await api.patch(`classes/${workspace.currentClass.id}/`, {
+      semester_start_date: value || null,
+      version: workspace.currentClass.version,
+    });
+    await workspace.loadClasses();
+    calendarToday.value = new Date();
+    ElMessage.success(value ? "开学日期已保存" : "已清除开学日期");
+  } catch (error) {
+    ElMessage.error(errorMessage(error));
+  } finally {
+    semesterSaving.value = false;
+  }
 }
 
 function dutyEntries(
@@ -900,7 +955,7 @@ function openCourse(course: CourseEntry | null = null, weekday = 1, period = "")
   courseForm.end_time = course?.end_time || "";
   courseForm.subject = course?.subject || "";
   courseForm.teacher = course?.teacher || "";
-  courseForm.week_mode = course?.week_mode || "";
+  courseForm.week_mode = normalizeWeekMode(course?.week_mode);
   courseForm.remark = course?.remark || "";
   courseError.value = "";
   courseDialog.value = true;
@@ -1457,7 +1512,19 @@ function exportSheet(sheet: string) {
 
       <el-tab-pane :label="`课程表（${courses.length}）`" name="courses">
         <div class="section-head">
-          <span>按星期 × 节次查看课程与教师</span>
+          <div class="course-heading">
+            <span>按星期 × 节次查看课程与教师</span>
+            <span class="course-week-pill" :class="{ 'course-week-off': !weekInfo || weekInfo.week < 1 }">{{ courseWeekLabel }}</span>
+            <el-date-picker
+              :model-value="workspace.currentClass?.semester_start_date || ''"
+              type="date"
+              size="small"
+              value-format="YYYY-MM-DD"
+              placeholder="设置第1周开学日期"
+              :disabled="!canWrite || semesterSaving"
+              @change="saveSemesterStart"
+            />
+          </div>
           <div class="inline-actions">
             <el-button :disabled="!courses.length" @click="exportSheet('课程表X1')">导出课程表</el-button>
             <el-button type="primary" :disabled="!canWrite" @click="openCourse()">新增课程</el-button>
@@ -1465,7 +1532,7 @@ function exportSheet(sheet: string) {
         </div>
         <el-empty v-if="!courses.length" description="暂无课程表" />
         <template v-else>
-          <p class="duty-hint">双击课程格可编辑；鼠标悬停显示右上角删除图标；点击空格可添加课程。</p>
+          <p class="duty-hint">单周 / 双周从开学第 1 周起算；双击课程格可编辑；鼠标悬停显示右上角删除图标；点击空格可添加课程。</p>
           <div class="course-matrix-wrap">
             <table class="course-matrix" aria-label="课程表">
               <thead>
@@ -1483,8 +1550,9 @@ function exportSheet(sheet: string) {
                         v-for="entry in courseEntries(day.value, period)"
                         :key="entry.id"
                         class="course-entry"
+                        :class="{ 'course-entry-off': !isCourseActive(entry) }"
                         :tabindex="canWrite ? 0 : -1"
-                        :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                        :title="canWrite ? (isCourseActive(entry) ? '双击编辑；悬停显示删除' : '本周不上 · 双击编辑') : ''"
                         @dblclick="canWrite && openCourse(entry)"
                         @keydown.enter="canWrite && openCourse(entry)"
                       >
@@ -1501,10 +1569,14 @@ function exportSheet(sheet: string) {
                             <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
                           </svg>
                         </button>
-                        <div class="course-subject">{{ entry.subject || "—" }}</div>
+                        <div class="course-subject">
+                          {{ entry.subject || "—" }}
+                          <span v-if="normalizeWeekMode(entry.week_mode)" class="course-week-tag">{{ normalizeWeekMode(entry.week_mode) === "单" ? "单周" : "双周" }}</span>
+                        </div>
                         <div v-if="entry.start_time || entry.end_time" class="course-meta">{{ [entry.start_time, entry.end_time].filter(Boolean).join("-") }}</div>
                         <div v-if="entry.teacher" class="course-meta">{{ entry.teacher }}</div>
-                        <div v-if="entry.week_mode || entry.remark" class="course-meta">{{ [entry.week_mode, entry.remark].filter(Boolean).join(" · ") }}</div>
+                        <div v-if="!isCourseActive(entry)" class="course-off-note">本周不上</div>
+                        <div v-if="entry.remark" class="course-meta">{{ entry.remark }}</div>
                       </div>
                     </template>
                     <button
@@ -1629,10 +1701,14 @@ function exportSheet(sheet: string) {
         </div>
         <el-form-item label="课程 / 活动"><el-input id="course-subject" v-model="courseForm.subject" /></el-form-item>
         <el-form-item label="教师"><el-input v-model="courseForm.teacher" /></el-form-item>
-        <div class="form-row-2">
-          <el-form-item label="单双周 / 临时"><el-input v-model="courseForm.week_mode" /></el-form-item>
-          <el-form-item label="备注"><el-input v-model="courseForm.remark" /></el-form-item>
-        </div>
+        <el-form-item label="单双周">
+          <el-select v-model="courseForm.week_mode">
+            <el-option label="每周" value="" />
+            <el-option label="单周" value="单" />
+            <el-option label="双周" value="双" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注"><el-input v-model="courseForm.remark" /></el-form-item>
       </el-form>
       <template #footer><el-button :disabled="courseSaving" @click="courseDialog = false">取消</el-button><el-button type="primary" :loading="courseSaving" @click="saveCourse">保存</el-button></template>
     </el-dialog>
@@ -2375,6 +2451,63 @@ function exportSheet(sheet: string) {
   .dorm-occupancy {
     padding-top: 0;
   }
+}
+.course-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.course-heading :deep(.el-date-editor.el-input) {
+  width: 152px;
+}
+.course-week-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.course-week-pill.course-week-off {
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+  font-weight: 500;
+}
+.course-week-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(43, 113, 95, 0.1);
+  color: #2b715f;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+.course-entry-off {
+  border: 1px dashed #e1e8e3;
+  background: transparent;
+}
+.course-entry-off:hover {
+  background: #f8faf8;
+}
+.course-entry-off .course-subject {
+  color: #7f9188;
+  font-weight: 500;
+}
+.course-entry-off .course-meta {
+  opacity: 0.72;
+}
+.course-off-note {
+  margin-top: 2px;
+  color: #a5765a;
+  font-size: 11px;
 }
 .course-matrix-wrap {
   overflow-x: auto;

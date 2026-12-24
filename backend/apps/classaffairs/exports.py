@@ -153,15 +153,31 @@ def fill_seat_sheet(ws, classroom):
 
 
 def fill_course_sheet(ws, classroom):
+    grouped = {}
     for entry in CourseEntry.objects.filter(classroom=classroom):
         column = COURSE_WEEKDAY_COLUMNS.get(entry.weekday)
         row = COURSE_PERIOD_ROWS.get(entry.period)
         if not column or not row:
             continue
-        text = entry.subject
-        if entry.teacher:
-            text = f"{text} {entry.teacher}"
-        ws[f"{column}{row}"] = text
+        grouped.setdefault((column, row), []).append(entry)
+    order = {"单": 0, "双": 1, "": 2}
+    for (column, row), entries in grouped.items():
+        entries.sort(
+            key=lambda entry: (
+                order.get(entry.week_mode.replace("周", "").strip(), 2),
+                str(entry.id),
+            )
+        )
+        lines = []
+        for entry in entries:
+            text = entry.subject
+            if entry.teacher:
+                text = f"{text} {entry.teacher}"
+            mode = entry.week_mode.replace("周", "").strip()
+            if mode:
+                text = f"{text}（{mode}）"
+            lines.append(text)
+        ws[f"{column}{row}"] = "\n".join(lines)
 
 
 def fill_dorm_sheet(ws, classroom, room):
