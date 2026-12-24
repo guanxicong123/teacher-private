@@ -145,9 +145,10 @@ def fill_seat_sheet(ws, classroom):
     plan = SeatingPlan.objects.filter(classroom=classroom).first()
     if not plan:
         return
-    seats = list(plan.seats.select_related("student"))[: len(SEAT_CELLS)]
-    for cell, seat in zip(SEAT_CELLS, seats):
-        if seat.student:
+    allowed_cells = set(SEAT_CELLS)
+    for seat in plan.seats.select_related("student"):
+        cell = f"{seat.column.strip()}{seat.row.strip()}"
+        if cell in allowed_cells and seat.student:
             ws[cell] = seat.student.name
 
 

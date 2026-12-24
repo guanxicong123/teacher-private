@@ -758,7 +758,7 @@ test("parent info: create collection batch and edit one student response", async
   await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
 });
 
-test("class affairs: maintain roles, items, duty roster and export original sheets", async ({
+test("class affairs: maintain roles, items, duty, seats, dorm beds and courses then export original sheets", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -876,6 +876,56 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   expect(download.suggestedFilename()).toContain("值日表x2");
   expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
   expect(statSync(await download.path()).size).toBeGreaterThan(1000);
+
+  await page.getByRole("tab", { name: /^座位表/ }).click();
+  await page.getByRole("button", { name: "新建座位表", exact: true }).click();
+  const planPrompt = page.getByRole("dialog", { name: "新建座位表" });
+  await planPrompt.locator("input").fill("2026春季座位表");
+  await planPrompt.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(planPrompt).toHaveCount(0);
+  await expect(page.locator(".seat-grid")).toBeVisible();
+  await page.locator(".seat-empty").first().click();
+  const seatDialog = page.getByRole("dialog", { name: "新增座位" });
+  await seatDialog
+    .locator("#seat-student")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生甲" })
+    .first()
+    .click();
+  await seatDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(seatDialog).toHaveCount(0);
+  await expect(page.locator(".seat-card")).toContainText("事件学生甲");
+
+  await page.getByRole("tab", { name: /^宿舍床位/ }).click();
+  await page.getByRole("button", { name: "新增床位", exact: true }).click();
+  const bedDialog = page.getByRole("dialog", { name: "新增床位" });
+  await bedDialog.locator("#bed-room").fill("D502");
+  await bedDialog.locator("#bed-label").fill("1");
+  await bedDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(bedDialog).toHaveCount(0);
+  await expect(page.locator(".bed-card")).toHaveCount(1);
+  await expect(page.locator(".bed-card")).toContainText("1号床");
+  await expect(page.locator(".bed-card")).toContainText("下铺");
+
+  await page.getByRole("tab", { name: /^课程表/ }).click();
+  await page.getByRole("button", { name: "新增课程", exact: true }).click();
+  const courseDialog = page.getByRole("dialog", { name: "新增课程" });
+  await courseDialog
+    .locator("#course-period")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: /^1$/ })
+    .first()
+    .click();
+  await courseDialog.locator("#course-subject").fill("数学");
+  await courseDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(courseDialog).toHaveCount(0);
+  await expect(page.locator(".course-matrix")).toContainText("数学");
 
   await page.getByRole("button", { name: "退出登录", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill("user");

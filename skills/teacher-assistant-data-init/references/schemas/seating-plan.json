@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "system_version": "0.6.0",
+  "schema_version": "1.1",
+  "system_version": "0.6.7",
   "entity": "seating_plan",
   "entity_label": "座位表",
   "scope": "classroom",
@@ -17,8 +17,15 @@
     "update": "PATCH /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/",
     "seats": "POST /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/"
   },
-  "notes": "座位表名称班内唯一；座位记录单独按 seat 实体写入。",
+  "source": {
+    "workbook": "班务合集.xlsm",
+    "sheet": "座位表x3",
+    "plan_name": "从工作表标题或老师指定的版本名读取；不要用文件名以外的猜测日期覆盖已有版本。",
+    "layout": "原表座位格不是连续 A1 网格。先创建/匹配 seating_plan，再按 seat schema 的 source_layout 写入座位；不要按普通行号顺序创建座位。"
+  },
+  "notes": "座位表名称班内唯一；座位记录单独按 seat 实体写入。纯空位不需要创建记录，UI 会显示为空位；填了姓名但无法唯一匹配的格作为冲突待确认，不删除已有座位。",
   "changelog": [
+    {"version": "1.1", "system_version": "0.6.7", "date": "2026-12-25", "changes": ["补全班务合集座位表来源与导入顺序；座位表名称从源表/老师指定读取"]},
     {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["座位表结构数据字段字典"]}
   ]
 }

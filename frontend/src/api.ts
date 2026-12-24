@@ -325,6 +325,62 @@ export interface DutyAssignment {
   updated_at: string;
 }
 
+export interface SeatingPlan {
+  id: string;
+  classroom: string;
+  name: string;
+  seat_count: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Seat {
+  id: string;
+  plan_id: string;
+  row: string;
+  column: string;
+  student: string | null;
+  student_detail: EventStudent | null;
+  note: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DormBed {
+  id: string;
+  classroom: string;
+  building: string;
+  room: string;
+  bed_label: string;
+  upper: boolean;
+  student: string | null;
+  student_detail: EventStudent | null;
+  duty_group: string;
+  is_discipline_leader: boolean;
+  is_housekeeping_leader: boolean;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CourseEntry {
+  id: string;
+  classroom: string;
+  weekday: number;
+  period: string;
+  start_time: string;
+  end_time: string;
+  subject: string;
+  teacher: string;
+  week_mode: string;
+  remark: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export const api = axios.create({ baseURL: "/api/", timeout: 20000 });
 let csrfToken = "";
 

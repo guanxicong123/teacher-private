@@ -17,6 +17,7 @@ description: 初始化教师工作助手的数据（学生花名册、家长信�
 
 - 家长端收集：`data/import/家长端收集.xlsx`（`明细列表` 工作表，A–Y 共 25 列，第 1 行为表头，之后每行一名学生）。先创建 `parent_collection_batch`，再用 `parent_collection_response` 的 `import` 端点按 `student_number` 幂等写入；字段与源表中文表头映射见 schema `source_header_map`。
 - 班务合集：`data/import/班务合集.xlsm`（禁用宏读取）。对应实体按工作表拆分：`座位表x3`→seating_plan+seat，`班干部`→class_role，`值日表x2`/`清洁考勤`→duty_assignment，`物品购置`→item_purchase，`D502`/`D507`→dorm_bed，`课程表X1`→course_entry。`花名册` 工作表是周计分表、`KPI` 是成绩，本轮不导入（score 仍 planned）。
+- 座位、宿舍、课程表的**源表单元格/行列/上下铺映射和导入顺序**见 `references/class-affairs-import.md`。座位 `row`/`column` 必须存原表坐标（如 `row="5", column="C"`），不要再用顺序编号；宿舍上下铺以源表标注为准（源表偶数床号=上铺、奇数床号=下铺）；课程按星期列和节次行映射。
 
 ## 必须遵守的通用约束
 

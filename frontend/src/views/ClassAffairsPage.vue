@@ -5,8 +5,12 @@ import {
   api,
   errorMessage,
   type ClassRole,
+  type CourseEntry,
+  type DormBed,
   type DutyAssignment,
   type ItemPurchase,
+  type Seat,
+  type SeatingPlan,
   type Student,
 } from "../api";
 import { useWorkspace } from "../store";
@@ -21,6 +25,11 @@ const initialized = ref(false);
 const roles = ref<ClassRole[]>([]);
 const items = ref<ItemPurchase[]>([]);
 const duties = ref<DutyAssignment[]>([]);
+const seatingPlans = ref<SeatingPlan[]>([]);
+const currentPlanId = ref("");
+const seats = ref<Seat[]>([]);
+const dormBeds = ref<DormBed[]>([]);
+const courses = ref<CourseEntry[]>([]);
 
 const categoryOptions = [
   { value: "committee", label: "班委" },
@@ -78,6 +87,42 @@ const dutyForm = reactive({
   students: [] as string[],
 });
 
+const seatDialog = ref(false);
+const seatSaving = ref(false);
+const seatError = ref("");
+const editingSeat = ref<Seat | null>(null);
+const seatForm = reactive({ row: "", column: "", student: "", note: "" });
+
+const bedDialog = ref(false);
+const bedSaving = ref(false);
+const bedError = ref("");
+const editingBed = ref<DormBed | null>(null);
+const bedForm = reactive({
+  building: "D",
+  room: "",
+  bed_label: "",
+  upper: false,
+  student: "",
+  duty_group: "",
+  is_discipline_leader: false,
+  is_housekeeping_leader: false,
+});
+
+const courseDialog = ref(false);
+const courseSaving = ref(false);
+const courseError = ref("");
+const editingCourse = ref<CourseEntry | null>(null);
+const courseForm = reactive({
+  weekday: 1,
+  period: "",
+  start_time: "",
+  end_time: "",
+  subject: "",
+  teacher: "",
+  week_mode: "",
+  remark: "",
+});
+
 const canWrite = computed(() => workspace.isAdmin && !workspace.currentClass?.archived);
 const classId = computed(() => workspace.selectedId || "");
 
@@ -130,6 +175,120 @@ const dutyAreas = computed(() =>
     .filter((area) => area.total > 0),
 );
 
+const SEAT_ROWS = [
+  { value: "3", label: "前排" },
+  { value: "5", label: "第1排" },
+  { value: "6", label: "第2排" },
+  { value: "7", label: "第3排" },
+  { value: "8", label: "第4排" },
+  { value: "9", label: "第5排" },
+  { value: "10", label: "第6排" },
+  { value: "13", label: "后排" },
+];
+const SEAT_COLUMNS = ["C", "E", "G", "H", "J", "K", "M", "O"];
+const SEAT_CELLS = [
+  "E3", "G13",
+  ...SEAT_ROWS.filter((row) => ["5", "6", "7", "8", "9", "10"].includes(row.value)).flatMap(
+    (row) => SEAT_COLUMNS.map((column) => `${column}${row.value}`),
+  ),
+];
+const activePlan = computed(
+  () => seatingPlans.value.find((plan) => plan.id === currentPlanId.value) || null,
+);
+const seatByPosition = computed(() => {
+  const map = new Map<string, Seat>();
+  for (const seat of seats.value) map.set(`${seat.row}::${seat.column}`, seat);
+  return map;
+});
+const seatRowOptions = computed(() => {
+  const known = new Set(SEAT_ROWS.map((row) => row.value));
+  const extras = Array.from(new Set(seats.value.map((seat) => seat.row)))
+    .filter((row) => !known.has(row))
+    .sort((a, b) => {
+      const na = Number(a);
+      const nb = Number(b);
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+      return a.localeCompare(b, "zh");
+    });
+  return [
+    ...SEAT_ROWS,
+    ...extras.map((value) => ({ value, label: `第${value}排` })),
+  ];
+});
+const seatGrid = computed(() =>
+  seatRowOptions.value.map((row) => ({
+    ...row,
+    cells: SEAT_COLUMNS.map((column) => ({
+      column,
+      valid: isValidSeatCell(row.value, column),
+      seat: seatByPosition.value.get(`${row.value}::${column}`) || null,
+    })),
+  })),
+);
+
+function seatColumnLabel(column: string) {
+  const index = SEAT_COLUMNS.indexOf(column);
+  return index >= 0 ? `第${index + 1}列` : column;
+}
+
+function isValidSeatCell(row: string, column: string) {
+  return SEAT_CELLS.includes(`${column}${row}`);
+}
+
+function seatColumnsForRow(row: string) {
+  return SEAT_COLUMNS.filter((column) => isValidSeatCell(row, column));
+}
+
+function handleSeatRowChange() {
+  const columns = seatColumnsForRow(seatForm.row);
+  if (!columns.includes(seatForm.column)) {
+    seatForm.column = columns[0] || "";
+  }
+}
+
+const DORM_BED_LABELS = Array.from({ length: 12 }, (_, index) => String(index + 1));
+const dormRooms = computed(() => {
+  const rooms = Array.from(new Set(dormBeds.value.map((bed) => bed.room).filter(Boolean))).sort();
+  return rooms.map((room) => {
+    const beds = dormBeds.value.filter((bed) => bed.room === room);
+    const labels = Array.from(new Set([...DORM_BED_LABELS, ...beds.map((bed) => bed.bed_label)]));
+    labels.sort((a, b) => {
+      const na = Number(a);
+      const nb = Number(b);
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+      return a.localeCompare(b, "zh");
+    });
+    return {
+      room,
+      building: beds[0]?.building || "",
+      slots: labels.map((label) => ({
+        label,
+        bed: beds.find((bed) => bed.bed_label === label) || null,
+      })),
+    };
+  });
+});
+
+const COURSE_PERIOD_ORDER = [
+  "早读", "1", "2", "3", "4", "5", "6", "7", "8", "晚修1", "晚修2", "晚修3",
+];
+const courseWeekdays = computed(() =>
+  weekdayOptions.filter((day) => [1, 2, 3, 4, 5].includes(day.value)),
+);
+const coursePeriods = computed(() => {
+  const present = new Set(courses.value.map((course) => course.period));
+  const extras = Array.from(present)
+    .filter((period) => !COURSE_PERIOD_ORDER.includes(period))
+    .sort((a, b) => a.localeCompare(b, "zh"));
+  return [...COURSE_PERIOD_ORDER.filter((period) => present.has(period)), ...extras];
+});
+
+function courseEntries(weekday: number, period: string) {
+  return courses.value.filter(
+    (course) => course.weekday === weekday && course.period === period,
+  );
+}
+
 function dutyEntries(
   area: DutyAssignment["area"],
   weekday: number,
@@ -154,20 +313,40 @@ async function loadAll() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [rolesData, itemsData, dutiesData] = await Promise.all([
+    const [rolesData, itemsData, dutiesData, plansData, bedsData, coursesData] = await Promise.all([
       api.get<{ results: ClassRole[] }>(`classes/${classId.value}/class-affairs/roles/`),
       api.get<{ results: ItemPurchase[] }>(`classes/${classId.value}/class-affairs/items/`),
       api.get<{ results: DutyAssignment[] }>(`classes/${classId.value}/class-affairs/duties/`),
+      api.get<{ results: SeatingPlan[] }>(`classes/${classId.value}/class-affairs/seating-plans/`),
+      api.get<{ results: DormBed[] }>(`classes/${classId.value}/class-affairs/dorm-beds/`),
+      api.get<{ results: CourseEntry[] }>(`classes/${classId.value}/class-affairs/courses/`),
     ]);
     roles.value = rolesData.data.results;
     items.value = itemsData.data.results;
     duties.value = dutiesData.data.results;
-    await loadStudents();
+    seatingPlans.value = plansData.data.results;
+    dormBeds.value = bedsData.data.results;
+    courses.value = coursesData.data.results;
+    if (!seatingPlans.value.some((plan) => plan.id === currentPlanId.value)) {
+      currentPlanId.value = seatingPlans.value[0]?.id || "";
+    }
+    await Promise.all([loadStudents(), loadSeats()]);
   } catch (error) {
     loadError.value = errorMessage(error);
   } finally {
     loading.value = false;
   }
+}
+
+async function loadSeats() {
+  if (!classId.value || !currentPlanId.value) {
+    seats.value = [];
+    return;
+  }
+  const { data } = await api.get<{ results: Seat[] }>(
+    `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/`,
+  );
+  seats.value = data.results;
 }
 
 async function initialize() {
@@ -405,6 +584,247 @@ async function removeDuty(duty: DutyAssignment) {
   }
 }
 
+/* Seating */
+async function createSeatingPlan() {
+  if (!canWrite.value) return;
+  try {
+    const { value } = await ElMessageBox.prompt(
+      "请输入座位表名称",
+      "新建座位表",
+      {
+        confirmButtonText: "创建",
+        cancelButtonText: "取消",
+        inputPlaceholder: "例如：2026春季座位表",
+        inputValidator: (input) => (input && input.trim() ? true : "请输入座位表名称"),
+      },
+    );
+    const { data } = await api.post<SeatingPlan>(
+      `classes/${classId.value}/class-affairs/seating-plans/`,
+      { name: value.trim() },
+    );
+    seatingPlans.value.unshift(data);
+    currentPlanId.value = data.id;
+    seats.value = [];
+    ElMessage.success("座位表已创建");
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+  }
+}
+
+function openSeat(seat: Seat | null = null, row = "", column = "") {
+  editingSeat.value = seat;
+  seatForm.row = seat?.row || row;
+  seatForm.column = seat?.column || column;
+  seatForm.student = seat?.student || "";
+  seatForm.note = seat?.note || "";
+  seatError.value = "";
+  seatDialog.value = true;
+}
+
+async function saveSeat() {
+  if (!canWrite.value || !currentPlanId.value) return;
+  const row = seatForm.row.trim();
+  const column = seatForm.column.trim();
+  if (!row || !column) {
+    seatError.value = "请选择行和列。";
+    return;
+  }
+  if (!isValidSeatCell(row, column)) {
+    seatError.value = "该位置不在原表座位布局内，请重新选择行和列。";
+    return;
+  }
+  seatSaving.value = true;
+  seatError.value = "";
+  try {
+    const base = `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/`;
+    const payload = {
+      row,
+      column,
+      student: seatForm.student || null,
+      note: seatForm.note,
+    };
+    if (editingSeat.value) {
+      await api.patch(`${base}${editingSeat.value.id}/`, {
+        ...payload,
+        version: editingSeat.value.version,
+      });
+    } else {
+      await api.post(base, payload);
+    }
+    seatDialog.value = false;
+    ElMessage.success("座位已保存");
+    await loadSeats();
+  } catch (error) {
+    seatError.value = errorMessage(error);
+  } finally {
+    seatSaving.value = false;
+  }
+}
+
+async function removeSeat(seat: Seat) {
+  if (!canWrite.value || !currentPlanId.value) return;
+  try {
+    await ElMessageBox.confirm(
+      `确认删除${seat.student_detail?.name || "待指定"}的座位？`,
+      "删除座位",
+      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
+    );
+    await api.delete(
+      `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/${seat.id}/`,
+      { data: { version: seat.version } },
+    );
+    ElMessage.success("已删除");
+    await loadSeats();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+  }
+}
+
+/* Dorm beds */
+function openBed(bed: DormBed | null = null, room = "", label = "") {
+  editingBed.value = bed;
+  bedForm.building = bed?.building || "D";
+  bedForm.room = bed?.room || room;
+  bedForm.bed_label = bed?.bed_label || label;
+  bedForm.upper = bed?.upper ?? false;
+  bedForm.student = bed?.student || "";
+  bedForm.duty_group = bed?.duty_group || "";
+  bedForm.is_discipline_leader = bed?.is_discipline_leader || false;
+  bedForm.is_housekeeping_leader = bed?.is_housekeeping_leader || false;
+  bedError.value = "";
+  bedDialog.value = true;
+}
+
+async function saveBed() {
+  if (!canWrite.value) return;
+  const room = bedForm.room.trim();
+  const bedLabel = bedForm.bed_label.trim();
+  if (!room || !bedLabel) {
+    bedError.value = "请填写宿舍号和床号。";
+    return;
+  }
+  bedSaving.value = true;
+  bedError.value = "";
+  try {
+    const base = `classes/${classId.value}/class-affairs/dorm-beds/`;
+    const payload = {
+      building: bedForm.building,
+      room,
+      bed_label: bedLabel,
+      upper: bedForm.upper,
+      student: bedForm.student || null,
+      duty_group: bedForm.duty_group,
+      is_discipline_leader: bedForm.is_discipline_leader,
+      is_housekeeping_leader: bedForm.is_housekeeping_leader,
+    };
+    if (editingBed.value) {
+      await api.patch(`${base}${editingBed.value.id}/`, {
+        ...payload,
+        version: editingBed.value.version,
+      });
+    } else {
+      await api.post(base, payload);
+    }
+    bedDialog.value = false;
+    ElMessage.success("宿舍床位已保存");
+    await loadAll();
+  } catch (error) {
+    bedError.value = errorMessage(error);
+  } finally {
+    bedSaving.value = false;
+  }
+}
+
+async function removeBed(bed: DormBed) {
+  if (!canWrite.value) return;
+  try {
+    await ElMessageBox.confirm(
+      `确认删除${bed.room} ${bed.bed_label}号床位？`,
+      "删除床位",
+      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
+    );
+    await api.delete(`classes/${classId.value}/class-affairs/dorm-beds/${bed.id}/`, {
+      data: { version: bed.version },
+    });
+    ElMessage.success("已删除");
+    await loadAll();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+  }
+}
+
+/* Courses */
+function openCourse(course: CourseEntry | null = null, weekday = 1, period = "") {
+  editingCourse.value = course;
+  courseForm.weekday = course?.weekday || weekday;
+  courseForm.period = course?.period || period;
+  courseForm.start_time = course?.start_time || "";
+  courseForm.end_time = course?.end_time || "";
+  courseForm.subject = course?.subject || "";
+  courseForm.teacher = course?.teacher || "";
+  courseForm.week_mode = course?.week_mode || "";
+  courseForm.remark = course?.remark || "";
+  courseError.value = "";
+  courseDialog.value = true;
+}
+
+async function saveCourse() {
+  if (!canWrite.value) return;
+  const period = courseForm.period.trim();
+  if (!period) {
+    courseError.value = "请填写节次/时段。";
+    return;
+  }
+  courseSaving.value = true;
+  courseError.value = "";
+  try {
+    const base = `classes/${classId.value}/class-affairs/courses/`;
+    const payload = {
+      weekday: courseForm.weekday,
+      period,
+      start_time: courseForm.start_time,
+      end_time: courseForm.end_time,
+      subject: courseForm.subject,
+      teacher: courseForm.teacher,
+      week_mode: courseForm.week_mode,
+      remark: courseForm.remark,
+    };
+    if (editingCourse.value) {
+      await api.patch(`${base}${editingCourse.value.id}/`, {
+        ...payload,
+        version: editingCourse.value.version,
+      });
+    } else {
+      await api.post(base, payload);
+    }
+    courseDialog.value = false;
+    ElMessage.success("课程已保存");
+    await loadAll();
+  } catch (error) {
+    courseError.value = errorMessage(error);
+  } finally {
+    courseSaving.value = false;
+  }
+}
+
+async function removeCourse(course: CourseEntry) {
+  if (!canWrite.value) return;
+  try {
+    await ElMessageBox.confirm(
+      `确认删除${course.period}的“${course.subject || "课程"}”？`,
+      "删除课程",
+      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
+    );
+    await api.delete(`classes/${classId.value}/class-affairs/courses/${course.id}/`, {
+      data: { version: course.version },
+    });
+    ElMessage.success("已删除");
+    await loadAll();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+  }
+}
+
 function exportSheet(sheet: string) {
   const anchor = document.createElement("a");
   anchor.href = `/api/classes/${classId.value}/class-affairs/exports/${encodeURIComponent(sheet)}/`;
@@ -417,7 +837,7 @@ function exportSheet(sheet: string) {
     <div class="page-heading">
       <div>
         <h1>班务管理</h1>
-        <p class="page-description">维护班干部、物品购置和值日排班，并按原表导出。</p>
+        <p class="page-description">维护班干部、物品购置、值日排班、座位表、宿舍床位和课程表，并按原表导出。</p>
       </div>
       <div class="heading-actions">
         <el-button :disabled="!classId" @click="exportSheet('班干部')">导出班干部表</el-button>
@@ -451,6 +871,21 @@ function exportSheet(sheet: string) {
         <span class="summary-num">{{ duties.length }}</span>
         <span class="summary-label">值日排班</span>
         <span class="summary-hint">按星期 × 清洁任务</span>
+      </button>
+      <button class="summary-card" type="button" @click="activeTab = 'seats'">
+        <span class="summary-num">{{ seats.length }}</span>
+        <span class="summary-label">座位表</span>
+        <span class="summary-hint">{{ activePlan?.name || "尚未创建座位表" }}</span>
+      </button>
+      <button class="summary-card" type="button" @click="activeTab = 'dorms'">
+        <span class="summary-num">{{ dormBeds.length }}</span>
+        <span class="summary-label">宿舍床位</span>
+        <span class="summary-hint">{{ dormRooms.length }} 个房间</span>
+      </button>
+      <button class="summary-card" type="button" @click="activeTab = 'courses'">
+        <span class="summary-num">{{ courses.length }}</span>
+        <span class="summary-label">课程表</span>
+        <span class="summary-hint">按星期 × 节次</span>
       </button>
     </div>
 
@@ -621,6 +1056,240 @@ function exportSheet(sheet: string) {
           </section>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane :label="`座位表（${seats.length}）`" name="seats">
+        <div class="section-head">
+          <div class="seat-toolbar">
+            <span>按原表行列查看座位</span>
+            <el-select
+              v-if="seatingPlans.length"
+              v-model="currentPlanId"
+              size="small"
+              style="width: 200px"
+              aria-label="选择座位表"
+              @change="loadSeats"
+            >
+              <el-option
+                v-for="plan in seatingPlans"
+                :key="plan.id"
+                :label="`${plan.name}（${plan.seat_count}座）`"
+                :value="plan.id"
+              />
+            </el-select>
+          </div>
+          <div class="inline-actions">
+            <el-button :disabled="!currentPlanId" @click="exportSheet('座位表x3')">导出座位表</el-button>
+            <el-button
+              v-if="!seatingPlans.length"
+              type="primary"
+              :disabled="!canWrite"
+              @click="createSeatingPlan"
+            >新建座位表</el-button>
+          </div>
+        </div>
+        <el-empty v-if="!currentPlanId" description="暂无座位表" />
+        <template v-else>
+          <p class="duty-hint">双击座位可编辑；鼠标悬停显示右上角删除图标；点击空位可添加座位。</p>
+          <div class="seat-scroll">
+            <table class="seat-grid" aria-label="座位表">
+              <thead>
+                <tr>
+                  <th class="seat-axis">排 / 列</th>
+                  <th v-for="column in SEAT_COLUMNS" :key="column">{{ seatColumnLabel(column) }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in seatGrid" :key="row.value">
+                  <th class="seat-axis">{{ row.label }}</th>
+                  <td
+                    v-for="cell in row.cells"
+                    :key="cell.column"
+                    class="seat-cell"
+                    :class="{ 'seat-gap': !cell.valid }"
+                  >
+                    <template v-if="cell.valid">
+                      <div
+                        v-if="cell.seat"
+                        class="seat-card"
+                        :tabindex="canWrite ? 0 : -1"
+                        :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                        @dblclick="canWrite && openSeat(cell.seat)"
+                        @keydown.enter="canWrite && openSeat(cell.seat)"
+                      >
+                        <button
+                          v-if="canWrite"
+                          type="button"
+                          class="icon-delete seat-delete"
+                          title="删除"
+                          aria-label="删除"
+                          @click.stop="removeSeat(cell.seat)"
+                          @dblclick.stop
+                        >
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                        <span class="seat-name" :class="{ unassigned: !cell.seat.student_detail }">{{ cell.seat.student_detail?.name || "待指定" }}</span>
+                        <span v-if="cell.seat.note" class="seat-note">{{ cell.seat.note }}</span>
+                      </div>
+                      <button
+                        v-else-if="canWrite"
+                        type="button"
+                        class="seat-empty"
+                        title="添加座位"
+                        @click="openSeat(null, row.value, cell.column)"
+                      >＋</button>
+                      <span v-else class="empty-cell">—</span>
+                    </template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </el-tab-pane>
+
+      <el-tab-pane :label="`宿舍床位（${dormBeds.length}）`" name="dorms">
+        <div class="section-head">
+          <span>按宿舍与床号查看上下铺住宿安排</span>
+          <div class="inline-actions">
+            <el-button :disabled="!dormRooms.length" @click="exportSheet('D502宿舍')">导出 D502</el-button>
+            <el-button :disabled="!dormRooms.length" @click="exportSheet('D507')">导出 D507</el-button>
+            <el-button type="primary" :disabled="!canWrite" @click="openBed()">新增床位</el-button>
+          </div>
+        </div>
+        <el-empty v-if="!dormRooms.length" description="暂无宿舍床位" />
+        <div v-else class="dorm-rooms">
+          <p class="duty-hint">双击床位可编辑；鼠标悬停显示右上角删除图标；点击空床可添加床位。</p>
+          <section v-for="room in dormRooms" :key="room.room" class="dorm-room">
+            <div class="group-title">
+              <span class="group-badge">{{ room.room }}</span>
+              <span class="muted">{{ room.building ? `楼栋 ${room.building}` : "" }} · {{ room.slots.filter((slot) => slot.bed).length }} 人 / {{ room.slots.length }} 床</span>
+            </div>
+            <div class="bed-grid">
+              <div
+                v-for="slot in room.slots"
+                :key="slot.label"
+                class="bed-slot"
+                :class="{ 'bed-slot-empty': !slot.bed }"
+              >
+                <div
+                  v-if="slot.bed"
+                  class="bed-card"
+                  :tabindex="canWrite ? 0 : -1"
+                  :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                  @dblclick="canWrite && slot.bed && openBed(slot.bed)"
+                  @keydown.enter="canWrite && slot.bed && openBed(slot.bed)"
+                >
+                  <button
+                    v-if="canWrite"
+                    type="button"
+                    class="icon-delete bed-delete"
+                    title="删除"
+                    aria-label="删除"
+                    @click.stop="slot.bed && removeBed(slot.bed)"
+                    @dblclick.stop
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
+                    </svg>
+                  </button>
+                  <div class="bed-head">
+                    <span class="bed-type">{{ slot.bed.upper ? "上铺" : "下铺" }}</span>
+                    <span class="muted">{{ slot.bed.bed_label }}号床</span>
+                  </div>
+                  <div class="bed-person" :class="{ unassigned: !slot.bed.student_detail }">{{ slot.bed.student_detail?.name || "待指定" }}</div>
+                  <div class="bed-tags">
+                    <el-tag v-if="slot.bed.is_discipline_leader" size="small" type="warning" effect="plain">纪律舍长</el-tag>
+                    <el-tag v-if="slot.bed.is_housekeeping_leader" size="small" type="success" effect="plain">内务舍长</el-tag>
+                    <el-tag v-if="slot.bed.duty_group" size="small" effect="plain">值日 {{ slot.bed.duty_group }}</el-tag>
+                  </div>
+                </div>
+                <template v-else>
+                  <button
+                    v-if="canWrite"
+                    type="button"
+                    class="bed-empty"
+                    @click="openBed(null, room.room, slot.label)"
+                  >
+                    <span>{{ slot.label }}号床</span>
+                    <span class="bed-empty-hint">＋ 添加</span>
+                  </button>
+                  <span v-else class="bed-empty-readonly">{{ slot.label }}号床 · 空</span>
+                </template>
+              </div>
+            </div>
+          </section>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane :label="`课程表（${courses.length}）`" name="courses">
+        <div class="section-head">
+          <span>按星期 × 节次查看课程与教师</span>
+          <div class="inline-actions">
+            <el-button :disabled="!courses.length" @click="exportSheet('课程表X1')">导出课程表</el-button>
+            <el-button type="primary" :disabled="!canWrite" @click="openCourse()">新增课程</el-button>
+          </div>
+        </div>
+        <el-empty v-if="!courses.length" description="暂无课程表" />
+        <template v-else>
+          <p class="duty-hint">双击课程格可编辑；鼠标悬停显示右上角删除图标；点击空格可添加课程。</p>
+          <div class="course-matrix-wrap">
+            <table class="course-matrix" aria-label="课程表">
+              <thead>
+                <tr>
+                  <th class="course-period">节次</th>
+                  <th v-for="day in courseWeekdays" :key="day.value">{{ day.label }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="period in coursePeriods" :key="period">
+                  <th class="course-period">{{ period }}</th>
+                  <td v-for="day in courseWeekdays" :key="day.value">
+                    <template v-if="courseEntries(day.value, period).length">
+                      <div
+                        v-for="entry in courseEntries(day.value, period)"
+                        :key="entry.id"
+                        class="course-entry"
+                        :tabindex="canWrite ? 0 : -1"
+                        :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                        @dblclick="canWrite && openCourse(entry)"
+                        @keydown.enter="canWrite && openCourse(entry)"
+                      >
+                        <button
+                          v-if="canWrite"
+                          type="button"
+                          class="icon-delete course-delete"
+                          title="删除"
+                          aria-label="删除"
+                          @click.stop="removeCourse(entry)"
+                          @dblclick.stop
+                        >
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                        <div class="course-subject">{{ entry.subject || "—" }}</div>
+                        <div v-if="entry.start_time || entry.end_time" class="course-meta">{{ [entry.start_time, entry.end_time].filter(Boolean).join("-") }}</div>
+                        <div v-if="entry.teacher" class="course-meta">{{ entry.teacher }}</div>
+                        <div v-if="entry.week_mode || entry.remark" class="course-meta">{{ [entry.week_mode, entry.remark].filter(Boolean).join(" · ") }}</div>
+                      </div>
+                    </template>
+                    <button
+                      v-else-if="canWrite"
+                      type="button"
+                      class="course-empty"
+                      title="添加课程"
+                      @click="openCourse(null, day.value, period)"
+                    >＋</button>
+                    <span v-else class="empty-cell">—</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </el-tab-pane>
     </el-tabs>
 
     <el-dialog v-model="roleDialog" :title="editingRoleGroup ? '编辑岗位' : '新增岗位'" width="520px">
@@ -655,6 +1324,85 @@ function exportSheet(sheet: string) {
         <el-form-item label="学生"><el-select id="duty-students" v-model="dutyForm.students" multiple filterable><el-option v-for="student in students" :key="student.id" :label="studentLabel(student)" :value="student.id" /></el-select></el-form-item>
       </el-form>
       <template #footer><el-button :disabled="dutySaving" @click="dutyDialog = false">取消</el-button><el-button type="primary" :loading="dutySaving" @click="saveDuty">保存</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="seatDialog" :title="editingSeat ? '编辑座位' : '新增座位'" width="520px">
+      <el-alert v-if="seatError" :title="seatError" type="error" :closable="false" show-icon class="dialog-error" />
+      <el-form label-position="top">
+        <div class="form-row-2">
+          <el-form-item label="排">
+            <el-select v-model="seatForm.row" @change="handleSeatRowChange">
+              <el-option v-for="row in seatRowOptions" :key="row.value" :label="row.label" :value="row.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="列">
+            <el-select v-model="seatForm.column">
+              <el-option v-for="column in seatColumnsForRow(seatForm.row)" :key="column" :label="seatColumnLabel(column)" :value="column" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <el-form-item label="学生">
+          <el-select id="seat-student" v-model="seatForm.student" clearable filterable placeholder="留空为待指定">
+            <el-option v-for="student in students" :key="student.id" :label="studentLabel(student)" :value="student.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注"><el-input v-model="seatForm.note" /></el-form-item>
+      </el-form>
+      <template #footer><el-button :disabled="seatSaving" @click="seatDialog = false">取消</el-button><el-button type="primary" :loading="seatSaving" @click="saveSeat">保存</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="bedDialog" :title="editingBed ? '编辑床位' : '新增床位'" width="560px">
+      <el-alert v-if="bedError" :title="bedError" type="error" :closable="false" show-icon class="dialog-error" />
+      <el-form label-position="top">
+        <div class="form-row-2">
+          <el-form-item label="楼栋"><el-input v-model="bedForm.building" /></el-form-item>
+          <el-form-item label="宿舍号"><el-input id="bed-room" v-model="bedForm.room" /></el-form-item>
+        </div>
+        <div class="form-row-2">
+          <el-form-item label="床号"><el-input id="bed-label" v-model="bedForm.bed_label" /></el-form-item>
+          <el-form-item label="上下铺"><el-checkbox v-model="bedForm.upper">上铺</el-checkbox></el-form-item>
+        </div>
+        <el-form-item label="学生">
+          <el-select id="bed-student" v-model="bedForm.student" clearable filterable placeholder="留空为待指定">
+            <el-option v-for="student in students" :key="student.id" :label="studentLabel(student)" :value="student.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="值日组"><el-input v-model="bedForm.duty_group" placeholder="例如 A / B" /></el-form-item>
+        <el-form-item label="舍长">
+          <el-checkbox v-model="bedForm.is_discipline_leader">纪律舍长</el-checkbox>
+          <el-checkbox v-model="bedForm.is_housekeeping_leader">内务舍长</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer><el-button :disabled="bedSaving" @click="bedDialog = false">取消</el-button><el-button type="primary" :loading="bedSaving" @click="saveBed">保存</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="courseDialog" :title="editingCourse ? '编辑课程' : '新增课程'" width="560px">
+      <el-alert v-if="courseError" :title="courseError" type="error" :closable="false" show-icon class="dialog-error" />
+      <el-form label-position="top">
+        <div class="form-row-2">
+          <el-form-item label="星期">
+            <el-select v-model="courseForm.weekday">
+              <el-option v-for="day in courseWeekdays" :key="day.value" :label="day.label" :value="day.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="节次 / 时段">
+            <el-select id="course-period" v-model="courseForm.period" filterable allow-create default-first-option>
+              <el-option v-for="period in COURSE_PERIOD_ORDER" :key="period" :label="period" :value="period" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="form-row-2">
+          <el-form-item label="开始时间"><el-input v-model="courseForm.start_time" placeholder="例如 08:00" /></el-form-item>
+          <el-form-item label="结束时间"><el-input v-model="courseForm.end_time" placeholder="例如 08:45" /></el-form-item>
+        </div>
+        <el-form-item label="课程 / 活动"><el-input id="course-subject" v-model="courseForm.subject" /></el-form-item>
+        <el-form-item label="教师"><el-input v-model="courseForm.teacher" /></el-form-item>
+        <div class="form-row-2">
+          <el-form-item label="单双周 / 临时"><el-input v-model="courseForm.week_mode" /></el-form-item>
+          <el-form-item label="备注"><el-input v-model="courseForm.remark" /></el-form-item>
+        </div>
+      </el-form>
+      <template #footer><el-button :disabled="courseSaving" @click="courseDialog = false">取消</el-button><el-button type="primary" :loading="courseSaving" @click="saveCourse">保存</el-button></template>
     </el-dialog>
   </section>
 </template>
@@ -951,6 +1699,341 @@ function exportSheet(sheet: string) {
 .items-table {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
+}
+.inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.seat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.seat-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.seat-grid {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--el-bg-color);
+}
+.seat-grid th,
+.seat-grid td {
+  padding: 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-right: 1px solid var(--el-border-color-lighter);
+  vertical-align: middle;
+}
+.seat-grid tr:last-child th,
+.seat-grid tr:last-child td {
+  border-bottom: 0;
+}
+.seat-grid th:last-child,
+.seat-grid td:last-child {
+  border-right: 0;
+}
+.seat-grid thead th {
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.seat-grid .seat-axis {
+  width: 86px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.seat-cell {
+  height: 68px;
+  text-align: center;
+}
+.seat-cell.seat-gap {
+  background: var(--el-fill-color-lighter);
+}
+.seat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 6px 20px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.seat-card:hover {
+  background: var(--el-color-primary-light-8);
+}
+.seat-card:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.seat-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-all;
+}
+.seat-name.unassigned {
+  color: var(--el-text-color-placeholder);
+  font-weight: normal;
+}
+.seat-note {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.seat-empty,
+.course-empty {
+  width: 100%;
+  min-height: 52px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--el-text-color-placeholder);
+  cursor: pointer;
+  font-size: 18px;
+}
+.seat-empty:hover,
+.course-empty:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.icon-delete {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--el-color-danger);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+.seat-card:hover .icon-delete,
+.seat-card:focus-within .icon-delete,
+.bed-card:hover .icon-delete,
+.bed-card:focus-within .icon-delete,
+.course-entry:hover .icon-delete,
+.course-entry:focus-within .icon-delete {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.icon-delete:hover {
+  background: var(--el-color-danger-light-9);
+}
+.icon-delete:focus-visible {
+  outline: 2px solid var(--el-color-danger);
+  outline-offset: 1px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.icon-delete svg {
+  display: block;
+}
+.dorm-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dorm-room {
+  display: flex;
+  flex-direction: column;
+}
+.bed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+.bed-slot {
+  min-width: 0;
+}
+.bed-card {
+  position: relative;
+  min-height: 88px;
+  padding: 9px 22px 9px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-fill-color-blank);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.bed-card:hover {
+  border-color: var(--el-color-primary-light-7);
+  background: var(--el-color-primary-light-9);
+}
+.bed-card:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.bed-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bed-type {
+  color: var(--el-color-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.bed-person {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.bed-person.unassigned {
+  color: var(--el-text-color-placeholder);
+  font-weight: normal;
+}
+.bed-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.bed-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 88px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--el-text-color-placeholder);
+  cursor: pointer;
+  font-size: 13px;
+}
+.bed-empty:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.bed-empty-hint {
+  font-size: 12px;
+}
+.bed-empty-readonly {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  border: 1px dashed var(--el-border-color-lighter);
+  border-radius: 8px;
+  color: var(--el-text-color-placeholder);
+  font-size: 13px;
+}
+.course-matrix-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.course-matrix {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--el-bg-color);
+}
+.course-matrix th,
+.course-matrix td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-right: 1px solid var(--el-border-color-lighter);
+  vertical-align: top;
+  text-align: left;
+}
+.course-matrix thead th {
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.course-matrix tbody tr:last-child th,
+.course-matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+.course-matrix th:last-child,
+.course-matrix td:last-child {
+  border-right: 0;
+}
+.course-matrix .course-period {
+  width: 82px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: middle;
+}
+.course-entry {
+  position: relative;
+  margin-bottom: 4px;
+  padding: 6px 22px 6px 8px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.course-entry:last-child {
+  margin-bottom: 0;
+}
+.course-entry:hover {
+  background: var(--el-color-primary-light-8);
+}
+.course-entry:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.course-subject {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.course-meta {
+  margin-top: 2px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  word-break: break-all;
+}
+.course-matrix .course-empty {
+  min-height: 36px;
+  font-size: 16px;
 }
 @media (max-width: 900px) {
   .summary-grid {

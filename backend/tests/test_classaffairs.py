@@ -128,7 +128,7 @@ def test_class_affairs_crud_and_permissions(school):
     assert plan.status_code == 201, plan.json()
     seat = admin.post(
         f"{base}seating-plans/{plan.json()['id']}/seats/",
-        {"row": "1", "column": "A", "student": str(a1.pk)},
+        {"row": "3", "column": "E", "student": str(a1.pk)},
         content_type="application/json",
     )
     assert seat.status_code == 201, seat.json()
@@ -218,7 +218,7 @@ def test_class_affairs_original_template_export(school):
     )
     admin.post(
         f"{base}seating-plans/{plan.json()['id']}/seats/",
-        {"row": "1", "column": "A", "student": str(a1.pk)},
+        {"row": "3", "column": "E", "student": str(a1.pk)},
         content_type="application/json",
     )
     admin.post(

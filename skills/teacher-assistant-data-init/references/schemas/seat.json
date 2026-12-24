@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "system_version": "0.6.0",
+  "schema_version": "1.1",
+  "system_version": "0.6.7",
   "entity": "seat",
   "entity_label": "座位",
   "scope": "classroom",
@@ -10,18 +10,40 @@
   "read_roles": ["SUPER_ADMIN"],
   "fields": [
     {"name": "plan_name", "label": "座位表名称（解析用）", "type": "string", "required": true},
-    {"name": "row", "label": "行", "type": "string", "required": true, "max_length": 16},
-    {"name": "column", "label": "列", "type": "string", "required": true, "max_length": 16},
-    {"name": "student_number", "label": "学号（解析学生用）", "type": "string", "required": false},
+    {"name": "row", "label": "原表行号", "type": "string", "required": true, "max_length": 16, "notes": "源表单元格的行号，如 3、5–10、13；不是从 1 开始的逻辑排号。"},
+    {"name": "column", "label": "原表列字母", "type": "string", "required": true, "max_length": 16, "notes": "C/E/G/H/J/K/M/O。"},
+    {"name": "student_number", "label": "学号（解析学生用）", "type": "string", "required": false, "preserve_leading_zeros": true},
+    {"name": "student_name", "label": "学生姓名（解析学生用）", "type": "string", "required": false, "notes": "源表通常只有姓名；必须与目标班级花名册唯一匹配，同名不写并列为冲突。"},
     {"name": "note", "label": "备注", "type": "string", "required": false, "max_length": 200}
   ],
+  "source_layout": {
+    "workbook": "班务合集.xlsm",
+    "sheet": "座位表x3",
+    "cells": [
+      "E3", "G13",
+      "C5", "E5", "G5", "H5", "J5", "K5", "M5", "O5",
+      "C6", "E6", "G6", "H6", "J6", "K6", "M6", "O6",
+      "C7", "E7", "G7", "H7", "J7", "K7", "M7", "O7",
+      "C8", "E8", "G8", "H8", "J8", "K8", "M8", "O8",
+      "C9", "E9", "G9", "H9", "J9", "K9", "M9", "O9",
+      "C10", "E10", "G10", "H10", "J10", "K10", "M10", "O10"
+    ],
+    "cell_to_row_column": "row = 单元格行号，column = 单元格列字母；座位坐标（row, column）拼成原表单元格地址（column+row）。例如 E3 → row='3', column='E'。",
+    "fixed_positions": "原表固定 8 列 C/E/G/H/J/K/M/O；常规排在 5–10 行，另有 E3、G13 两个特殊座位。空白或不存在的格不要写入。",
+    "name_parsing": "源格值通常是“学号前缀+姓名”，部分末尾带 x 标记。去掉开头数字和末尾 x 后按姓名匹配；无法唯一匹配的格只记冲突待确认，不猜测、不创建占位座位。",
+    "empty_cells": "纯空/空格的格不创建 Seat；已有座位不因源表为空而被删除。"
+  },
   "api": {
     "list": "GET /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/",
     "create": "POST /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/",
-    "update": "PATCH /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/{seat_id}/"
+    "update": "PATCH /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/{seat_id}/",
+    "delete": "DELETE /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/{seat_id}/",
+    "create_body": ["row", "column", "student", "note"],
+    "update_requires_version": true
   },
-  "notes": "源表座位格需先映射为 row/column；空位不写 student。",
+  "notes": "API 的 row/column 必须直接存原表坐标，导出按 column+row 精确定位单元格。先按 preferred_match_keys=id；无 id 时按 (row,column) 匹配。旧版顺序编号（row='01'..'50', column='A'）不可再用，若遇到应先按本文 cells 顺序迁移。",
   "changelog": [
+    {"version": "1.1", "system_version": "0.6.7", "date": "2026-12-25", "changes": ["补全座位源表单元格坐标、固定列布局、姓名解析与空位/冲突规则", "明确 row/column 存原表坐标，导出按坐标定位；废弃顺序编号写法"]},
     {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["座位记录字段字典"]}
   ]
 }

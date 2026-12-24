@@ -1,7 +1,7 @@
 {
   "skill": "teacher-assistant-data-init",
   "skill_version": "1.0",
-  "system_version": "0.6.0",
+  "system_version": "0.6.7",
   "entities": [
     {
       "entity": "student",

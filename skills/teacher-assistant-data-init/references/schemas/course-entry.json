@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "system_version": "0.6.0",
+  "schema_version": "1.1",
+  "system_version": "0.6.7",
   "entity": "course_entry",
   "entity_label": "课程表",
   "scope": "classroom",
@@ -9,8 +9,8 @@
   "write_roles": ["SUPER_ADMIN"],
   "read_roles": ["SUPER_ADMIN"],
   "fields": [
-    {"name": "weekday", "label": "星期", "type": "integer", "required": true, "values": [1,2,3,4,5]},
-    {"name": "period", "label": "节次/时段", "type": "string", "required": true, "max_length": 40},
+    {"name": "weekday", "label": "星期", "type": "integer", "required": true, "values": [1, 2, 3, 4, 5]},
+    {"name": "period", "label": "节次/时段", "type": "string", "required": true, "max_length": 40, "notes": "早读、1–8、晚修1–晚修3。"},
     {"name": "start_time", "label": "开始时间", "type": "string", "required": false, "max_length": 20},
     {"name": "end_time", "label": "结束时间", "type": "string", "required": false, "max_length": 20},
     {"name": "subject", "label": "课程/活动", "type": "string", "required": false, "max_length": 120},
@@ -18,13 +18,39 @@
     {"name": "week_mode", "label": "单双周/临时", "type": "string", "required": false, "max_length": 20},
     {"name": "remark", "label": "备注", "type": "string", "required": false, "max_length": 200}
   ],
+  "source_layout": {
+    "workbook": "班务合集.xlsm",
+    "sheet": "课程表X1",
+    "weekday_columns": {"1": "D", "2": "E", "3": "F", "4": "G", "5": "H"},
+    "period_rows": {"4": "早读", "5": "1", "6": "2", "7": "3", "9": "4", "11": "5", "12": "6", "13": "7", "14": "8", "15": "晚修1", "16": "晚修2", "17": "晚修3"},
+    "period_times": {
+      "早读": ["07:30", "07:50"],
+      "1": ["08:00", "08:45"],
+      "2": ["08:55", "09:40"],
+      "3": ["09:50", "10:35"],
+      "4": ["11:05", "11:45"],
+      "5": ["14:00", "14:45"],
+      "6": ["15:00", "15:45"],
+      "7": ["15:55", "16:40"],
+      "8": ["16:45", "17:00"],
+      "晚修1": ["18:30", "19:20"],
+      "晚修2": ["19:30", "20:20"],
+      "晚修3": ["20:30", "21:00"]
+    },
+    "cell_value_parsing": "课程格的值通常是多行文本：第一行为课程/活动，其余行合并为教师姓名（例如“数学\\n张老师”）；若同一格含“/”或明确单双周标记，应保留为 week_mode 或备注，不猜。",
+    "empty_cells": "空白格/午休等非课程行不导入；不要因某格为空删除已有 CourseEntry。"
+  },
   "api": {
     "list": "GET /api/classes/{class_id}/class-affairs/courses/",
     "create": "POST /api/classes/{class_id}/class-affairs/courses/",
-    "update": "PATCH /api/classes/{class_id}/class-affairs/courses/{course_id}/"
+    "update": "PATCH /api/classes/{class_id}/class-affairs/courses/{course_id}/",
+    "delete": "DELETE /api/classes/{class_id}/class-affairs/courses/{course_id}/",
+    "create_body": ["weekday", "period", "start_time", "end_time", "subject", "teacher", "week_mode", "remark"],
+    "update_requires_version": true
   },
-  "notes": "课程表 X1 按星期与节次/时段映射；午休等非课程格不导入。",
+  "notes": "按 (weekday, period) 匹配。period 按 period_rows 映射，不要用 1–12 的行号直接当节次。源表每次只写一门课；同一星期/节次若有多条（单双周/临时）应分别保留 week_mode 并确认，不要覆盖已有另一条记录。",
   "changelog": [
+    {"version": "1.1", "system_version": "0.6.7", "date": "2026-12-25", "changes": ["补全课程表星期列、节次行映射、时间段与课程/教师拆分规则", "明确空值不删除和单双周记录处理"]},
     {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["课程表结构数据字段字典"]}
   ]
 }
