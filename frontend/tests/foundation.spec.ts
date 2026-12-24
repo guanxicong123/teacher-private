@@ -732,10 +732,27 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   await page.getByRole("button", { name: "新增岗位", exact: true }).click();
   const roleDialog = page.getByRole("dialog", { name: "新增岗位" });
   await roleDialog.locator("#role-name").fill("班长");
+  await roleDialog
+    .locator("#role-students")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生甲" })
+    .first()
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生乙" })
+    .first()
+    .click();
+  await roleDialog.getByRole("heading", { name: "新增岗位" }).click();
   await roleDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(roleDialog).toHaveCount(0);
-  await expect(page.locator(".role-card").getByText("班长", { exact: true })).toBeVisible();
-  const roleCard = page.locator(".role-card").filter({ hasText: "班长" }).first();
+  const roleCard = page.locator(".role-card").filter({ hasText: "班长" });
+  await expect(roleCard).toHaveCount(1);
+  await expect(roleCard).toContainText("事件学生甲");
+  await expect(roleCard).toContainText("事件学生乙");
   const roleDelete = roleCard.getByRole("button", { name: "删除", exact: true });
   const roleBeforeHover = await roleCard.boundingBox();
   await expect(roleDelete).toBeHidden();
@@ -753,6 +770,8 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   const editRoleDialog = page.getByRole("dialog", { name: "编辑岗位" });
   await expect(editRoleDialog).toBeVisible();
   await expect(editRoleDialog.locator("#role-name")).toHaveValue("班长");
+  await expect(editRoleDialog.getByText("事件学生甲（E001）", { exact: true })).toBeVisible();
+  await expect(editRoleDialog.getByText("事件学生乙（E002）", { exact: true })).toBeVisible();
   await editRoleDialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(editRoleDialog).toHaveCount(0);
 

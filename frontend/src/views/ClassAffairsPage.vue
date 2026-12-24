@@ -45,11 +45,17 @@ const weekdayOptions = [
 const roleDialog = ref(false);
 const roleSaving = ref(false);
 const roleError = ref("");
-const editingRole = ref<ClassRole | null>(null);
+interface RolePositionGroup {
+  key: string;
+  category: ClassRole["category"];
+  role_name: string;
+  roles: ClassRole[];
+}
+const editingRoleGroup = ref<RolePositionGroup | null>(null);
 const roleForm = reactive({
   category: "committee" as ClassRole["category"],
   role_name: "",
-  student: "",
+  student_ids: [] as string[],
   note: "",
   order: 0,
 });
@@ -75,13 +81,34 @@ const dutyForm = reactive({
 const canWrite = computed(() => workspace.isAdmin && !workspace.currentClass?.archived);
 const classId = computed(() => workspace.selectedId || "");
 
+const rolePositionGroups = computed<RolePositionGroup[]>(() => {
+  const groups = new Map<string, RolePositionGroup>();
+  for (const role of roles.value) {
+    const key = `${role.category}::${role.role_name}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        category: role.category,
+        role_name: role.role_name,
+        roles: [],
+      };
+      groups.set(key, group);
+    }
+    group.roles.push(role);
+  }
+  return Array.from(groups.values());
+});
+
 const roleGroups = computed(() =>
   categoryOptions
     .map((category) => ({
       ...category,
-      roles: roles.value.filter((role) => role.category === category.value),
+      positions: rolePositionGroups.value.filter(
+        (position) => position.category === category.value,
+      ),
     }))
-    .filter((group) => group.roles.length > 0),
+    .filter((group) => group.positions.length > 0),
 );
 
 const dutyWeekdays = computed(() =>
@@ -170,14 +197,29 @@ function dutyStudentNames(duty: DutyAssignment) {
   return duty.student_details.map((item) => item.name).join("、");
 }
 
+function rolePersonText(group: RolePositionGroup) {
+  return group.roles
+    .map((role) => role.student_detail?.name)
+    .filter((name): name is string => Boolean(name))
+    .join("、");
+}
+
+function roleAssignmentCount(positions: RolePositionGroup[]) {
+  return positions.reduce((sum, item) => sum + item.roles.length, 0);
+}
+
 /* Roles */
-function openRole(role: ClassRole | null = null) {
-  editingRole.value = role;
-  roleForm.category = role?.category || "committee";
-  roleForm.role_name = role?.role_name || "";
-  roleForm.student = role?.student || "";
-  roleForm.note = role?.note || "";
-  roleForm.order = role?.order || 0;
+function openRole(group: RolePositionGroup | null = null) {
+  editingRoleGroup.value = group;
+  roleForm.category = group?.category || "committee";
+  roleForm.role_name = group?.role_name || "";
+  roleForm.student_ids = group
+    ? group.roles
+        .map((role) => role.student)
+        .filter((studentId): studentId is string => Boolean(studentId))
+    : [];
+  roleForm.note = group?.roles[0]?.note || "";
+  roleForm.order = group?.roles[0]?.order || 0;
   roleError.value = "";
   roleDialog.value = true;
 }
@@ -187,21 +229,31 @@ async function saveRole() {
   roleSaving.value = true;
   roleError.value = "";
   const base = `classes/${classId.value}/class-affairs/roles/`;
+  const roleName = roleForm.role_name.trim();
+  if (!roleName) {
+    roleError.value = "请填写职务名称。";
+    roleSaving.value = false;
+    return;
+  }
   try {
-    const payload = {
-      category: roleForm.category,
-      role_name: roleForm.role_name,
-      student: roleForm.student || null,
-      note: roleForm.note,
-      order: roleForm.order,
-    };
-    if (editingRole.value) {
-      await api.patch(`${base}${editingRole.value.id}/`, {
-        ...payload,
-        version: editingRole.value.version,
+    if (editingRoleGroup.value) {
+      for (const role of editingRoleGroup.value.roles) {
+        await api.delete(`${base}${role.id}/`, {
+          data: { version: role.version },
+        });
+      }
+    }
+    const studentIds: (string | null)[] = roleForm.student_ids.length
+      ? roleForm.student_ids
+      : [null];
+    for (const studentId of studentIds) {
+      await api.post(base, {
+        category: roleForm.category,
+        role_name: roleName,
+        student: studentId,
+        note: roleForm.note,
+        order: roleForm.order,
       });
-    } else {
-      await api.post(base, payload);
     }
     roleDialog.value = false;
     ElMessage.success("班干部已保存");
@@ -213,17 +265,23 @@ async function saveRole() {
   }
 }
 
-async function removeRole(role: ClassRole) {
+async function removeRole(group: RolePositionGroup) {
   if (!canWrite.value) return;
   try {
-    await ElMessageBox.confirm(`确认删除“${role.role_name}”？`, "删除班干部", {
-      confirmButtonText: "删除",
-      cancelButtonText: "取消",
-      type: "warning",
-    });
-    await api.delete(`classes/${classId.value}/class-affairs/roles/${role.id}/`, {
-      data: { version: role.version },
-    });
+    await ElMessageBox.confirm(
+      `确认删除“${group.role_name}”岗位及该岗位下的 ${group.roles.length} 条任职记录？`,
+      "删除班干部",
+      {
+        confirmButtonText: "删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+    for (const role of group.roles) {
+      await api.delete(`classes/${classId.value}/class-affairs/roles/${role.id}/`, {
+        data: { version: role.version },
+      });
+    }
     ElMessage.success("已删除");
     await loadAll();
   } catch (error) {
@@ -380,9 +438,9 @@ function exportSheet(sheet: string) {
 
     <div class="summary-grid">
       <button class="summary-card" type="button" @click="activeTab = 'roles'">
-        <span class="summary-num">{{ roles.length }}</span>
+        <span class="summary-num">{{ rolePositionGroups.length }}</span>
         <span class="summary-label">班干部岗位</span>
-        <span class="summary-hint">{{ roleGroups.length }} 个类别</span>
+        <span class="summary-hint">{{ roles.length }} 人次 · {{ roleGroups.length }} 个类别</span>
       </button>
       <button class="summary-card" type="button" @click="activeTab = 'items'">
         <span class="summary-num">{{ items.length }}</span>
@@ -397,7 +455,7 @@ function exportSheet(sheet: string) {
     </div>
 
     <el-tabs v-model="activeTab">
-      <el-tab-pane :label="`班干部（${roles.length}）`" name="roles">
+      <el-tab-pane :label="`班干部（${rolePositionGroups.length}）`" name="roles">
         <div class="section-head">
           <span>班委、科代表、组长、舍长等岗位</span>
           <el-button type="primary" :disabled="!canWrite" @click="openRole()">新增岗位</el-button>
@@ -408,18 +466,18 @@ function exportSheet(sheet: string) {
           <section v-for="group in roleGroups" :key="group.value" class="role-group">
             <div class="group-title">
               <span class="group-badge">{{ group.label }}</span>
-              <span class="muted">{{ group.roles.length }} 个岗位</span>
+              <span class="muted">{{ group.positions.length }} 个岗位 · {{ roleAssignmentCount(group.positions) }} 人次</span>
             </div>
             <div class="role-grid">
               <div
-                v-for="role in group.roles"
-                :key="role.id"
+                v-for="position in group.positions"
+                :key="position.key"
                 class="role-card"
                 :class="{ 'can-edit': canWrite }"
                 :tabindex="canWrite ? 0 : -1"
                 :title="canWrite ? '双击编辑；悬停显示删除' : ''"
-                @dblclick="canWrite && openRole(role)"
-                @keydown.enter="canWrite && openRole(role)"
+                @dblclick="canWrite && openRole(position)"
+                @keydown.enter="canWrite && openRole(position)"
               >
                 <button
                   v-if="canWrite"
@@ -427,7 +485,7 @@ function exportSheet(sheet: string) {
                   class="role-delete"
                   title="删除"
                   aria-label="删除"
-                  @click.stop="removeRole(role)"
+                  @click.stop="removeRole(position)"
                   @dblclick.stop
                 >
                   <svg
@@ -448,13 +506,13 @@ function exportSheet(sheet: string) {
                   </svg>
                 </button>
                 <div class="role-main">
-                  <span class="role-name">{{ role.role_name }}</span>
+                  <span class="role-name">{{ position.role_name }}</span>
                   <span
                     class="role-person"
-                    :class="{ 'unassigned': !role.student_detail }"
-                  >{{ role.student_detail?.name || "待指定" }}</span>
+                    :class="{ 'unassigned': !rolePersonText(position) }"
+                  >{{ rolePersonText(position) || "待指定" }}</span>
                 </div>
-                <p v-if="role.note" class="role-note">{{ role.note }}</p>
+                <p v-if="position.roles[0]?.note" class="role-note">{{ position.roles[0].note }}</p>
               </div>
             </div>
           </section>
@@ -565,12 +623,12 @@ function exportSheet(sheet: string) {
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="roleDialog" :title="editingRole ? '编辑岗位' : '新增岗位'" width="520px">
+    <el-dialog v-model="roleDialog" :title="editingRoleGroup ? '编辑岗位' : '新增岗位'" width="520px">
       <el-alert v-if="roleError" :title="roleError" type="error" :closable="false" show-icon class="dialog-error" />
       <el-form label-position="top">
         <el-form-item label="类别"><el-select v-model="roleForm.category"><el-option v-for="item in categoryOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
         <el-form-item label="职务名称"><el-input id="role-name" v-model="roleForm.role_name" /></el-form-item>
-        <el-form-item label="学生"><el-select v-model="roleForm.student" clearable filterable><el-option v-for="student in students" :key="student.id" :label="studentLabel(student)" :value="student.id" /></el-select></el-form-item>
+        <el-form-item label="学生（可多选）"><el-select id="role-students" v-model="roleForm.student_ids" multiple filterable clearable placeholder="可多选学生；留空为待指定"><el-option v-for="student in students" :key="student.id" :label="studentLabel(student)" :value="student.id" /></el-select></el-form-item>
         <el-form-item label="备注"><el-input v-model="roleForm.note" /></el-form-item>
       </el-form>
       <template #footer><el-button :disabled="roleSaving" @click="roleDialog = false">取消</el-button><el-button type="primary" :loading="roleSaving" @click="saveRole">保存</el-button></template>
@@ -710,6 +768,7 @@ function exportSheet(sheet: string) {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding-right: 20px;
 }
@@ -718,6 +777,9 @@ function exportSheet(sheet: string) {
   font-size: 13px;
 }
 .role-person {
+  flex: 1;
+  min-width: 60px;
+  text-align: right;
   font-size: 15px;
   font-weight: 600;
   word-break: break-all;
