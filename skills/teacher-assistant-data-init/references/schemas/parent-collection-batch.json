@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "parent_collection_batch",
+  "entity_label": "家长信息收集批次",
+  "scope": "classroom",
+  "match_keys": ["name"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "name", "label": "批次名称", "type": "string", "required": true, "max_length": 120, "trim": true, "unique_within": "classroom"},
+    {"name": "scenario", "label": "活动场景", "type": "string", "required": false, "max_length": 200},
+    {"name": "due_date", "label": "截止日期", "type": "date", "required": false},
+    {"name": "notes", "label": "备注", "type": "text", "required": false}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/parent-collections/",
+    "create": "POST /api/classes/{class_id}/parent-collections/",
+    "detail": "GET /api/classes/{class_id}/parent-collections/{batch_id}/",
+    "update": "PATCH /api/classes/{class_id}/parent-collections/{batch_id}/",
+    "delete": "DELETE /api/classes/{class_id}/parent-collections/{batch_id}/",
+    "create_body": ["name", "scenario", "due_date", "notes"],
+    "update_requires_version": true
+  },
+  "notes": "一个批次按活动场景独立，不跨批次沿用健康/活动字段。名称班内唯一。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["家长信息收集批次字段字典"]}
+  ]
+}

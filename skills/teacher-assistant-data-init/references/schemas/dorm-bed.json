@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "dorm_bed",
+  "entity_label": "宿舍床位",
+  "scope": "classroom",
+  "match_keys": ["room", "bed_label"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "building", "label": "楼栋", "type": "string", "required": false, "max_length": 40},
+    {"name": "room", "label": "宿舍号", "type": "string", "required": true, "max_length": 40},
+    {"name": "bed_label", "label": "床号", "type": "string", "required": true, "max_length": 40},
+    {"name": "upper", "label": "是否上铺", "type": "boolean", "required": false, "default": false},
+    {"name": "student_number", "label": "学号（解析学生用）", "type": "string", "required": false},
+    {"name": "duty_group", "label": "值日组", "type": "string", "required": false, "max_length": 20},
+    {"name": "is_discipline_leader", "label": "纪律舍长", "type": "boolean", "required": false, "default": false},
+    {"name": "is_housekeeping_leader", "label": "内务舍长", "type": "boolean", "required": false, "default": false}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/class-affairs/dorm-beds/",
+    "create": "POST /api/classes/{class_id}/class-affairs/dorm-beds/",
+    "update": "PATCH /api/classes/{class_id}/class-affairs/dorm-beds/{bed_id}/"
+  },
+  "notes": "D502/D507 宿舍表按宿舍号、床号映射；舍长/成员名单另按 class_role 或后续扩展处理。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["宿舍床位结构数据字段字典"]}
+  ]
+}

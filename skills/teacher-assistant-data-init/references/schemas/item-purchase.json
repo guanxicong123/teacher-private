@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "item_purchase",
+  "entity_label": "物品购置",
+  "scope": "classroom",
+  "match_keys": ["name", "spec"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "name", "label": "物品", "type": "string", "required": true, "max_length": 120},
+    {"name": "spec", "label": "规格", "type": "string", "required": false, "max_length": 120},
+    {"name": "quantity", "label": "数量", "type": "string", "required": false, "max_length": 64},
+    {"name": "purpose", "label": "用途", "type": "string", "required": false, "max_length": 200},
+    {"name": "remark", "label": "备注", "type": "text", "required": false}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/class-affairs/items/",
+    "create": "POST /api/classes/{class_id}/class-affairs/items/",
+    "update": "PATCH /api/classes/{class_id}/class-affairs/items/{item_id}/"
+  },
+  "notes": "只作为清单，不扩展库存。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["物品购置结构数据字段字典"]}
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "skill": "teacher-assistant-data-init",
   "skill_version": "1.0",
-  "system_version": "0.3.0",
+  "system_version": "0.6.0",
   "entities": [
     {
       "entity": "student",
@@ -18,11 +18,82 @@
       "scope": "classroom",
       "schema": "schemas/event.draft.json",
       "match_keys": []
+    },
+    {
+      "entity": "parent_collection_batch",
+      "label": "家长信息收集批次",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/parent-collection-batch.json",
+      "match_keys": ["name"]
+    },
+    {
+      "entity": "parent_collection_response",
+      "label": "家长信息响应（25字段）",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/parent-collection-response.json",
+      "match_keys": ["batch_name", "student_number"]
+    },
+    {
+      "entity": "seating_plan",
+      "label": "座位表",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/seating-plan.json",
+      "match_keys": ["name"]
+    },
+    {
+      "entity": "seat",
+      "label": "座位",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/seat.json",
+      "match_keys": ["plan_name", "row", "column"]
+    },
+    {
+      "entity": "class_role",
+      "label": "班干部",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/class-role.json",
+      "match_keys": ["role_name"]
+    },
+    {
+      "entity": "item_purchase",
+      "label": "物品购置",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/item-purchase.json",
+      "match_keys": ["name", "spec"]
+    },
+    {
+      "entity": "duty_assignment",
+      "label": "值日排班",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/duty-assignment.json",
+      "match_keys": ["weekday", "area", "task"]
+    },
+    {
+      "entity": "dorm_bed",
+      "label": "宿舍床位",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/dorm-bed.json",
+      "match_keys": ["room", "bed_label"]
+    },
+    {
+      "entity": "course_entry",
+      "label": "课程表",
+      "status": "ready",
+      "scope": "classroom",
+      "schema": "schemas/course-entry.json",
+      "match_keys": ["weekday", "period"]
     }
   ],
   "planned_entities": [
-    "dormitory",
     "score"
   ],
-  "note": "event 业务与 API 已在 0.3.0 上线，但事件编号目前由系统自动生成、创建接口尚无外部幂等键，因此初始化 schema 保持 draft，AI 不得用它自动重复导入。dormitory/score 尚无对应业务，不得臆造字段。新增可导入实体必须同时提供 status=ready 的 schema 文件。"
+  "note": "event 业务已上线但创建接口尚无外部幂等键，初始化 schema 保持 draft；score 尚无对应业务。家长信息与班务结构（座位/班干部/物品/值日/宿舍/课程）已 ready。所有敏感字段仅 SUPER_ADMIN。"
 }

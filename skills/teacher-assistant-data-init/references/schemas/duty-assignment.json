@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "duty_assignment",
+  "entity_label": "值日排班",
+  "scope": "classroom",
+  "match_keys": ["weekday", "area", "task"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "weekday", "label": "星期", "type": "integer", "required": true, "values": [1,2,3,4,5,7], "labels": {"1":"星期一","2":"星期二","3":"星期三","4":"星期四","5":"星期五","7":"星期五/日"}},
+    {"name": "area", "label": "区域", "type": "enum", "required": true, "values": ["classroom", "public_area"], "labels": {"classroom": "课室", "public_area": "公区"}},
+    {"name": "task", "label": "清洁任务", "type": "string", "required": true, "max_length": 160},
+    {"name": "student_numbers", "label": "学号列表", "type": "array", "required": false},
+    {"name": "order", "label": "顺序", "type": "integer", "required": false, "default": 0}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/class-affairs/duties/",
+    "create": "POST /api/classes/{class_id}/class-affairs/duties/",
+    "update": "PATCH /api/classes/{class_id}/class-affairs/duties/{duty_id}/"
+  },
+  "notes": "源表值日表/清洁考勤按星期、区域、任务映射到本条；学生用学号解析。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["值日排班结构数据字段字典"]}
+  ]
+}

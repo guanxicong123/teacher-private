@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "seating_plan",
+  "entity_label": "座位表",
+  "scope": "classroom",
+  "match_keys": ["name"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "name", "label": "座位表名称", "type": "string", "required": true, "max_length": 120, "trim": true, "unique_within": "classroom"}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/class-affairs/seating-plans/",
+    "create": "POST /api/classes/{class_id}/class-affairs/seating-plans/",
+    "update": "PATCH /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/",
+    "seats": "POST /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/"
+  },
+  "notes": "座位表名称班内唯一；座位记录单独按 seat 实体写入。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["座位表结构数据字段字典"]}
+  ]
+}

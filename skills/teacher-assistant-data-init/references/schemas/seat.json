@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "seat",
+  "entity_label": "座位",
+  "scope": "classroom",
+  "match_keys": ["plan_name", "row", "column"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "plan_name", "label": "座位表名称（解析用）", "type": "string", "required": true},
+    {"name": "row", "label": "行", "type": "string", "required": true, "max_length": 16},
+    {"name": "column", "label": "列", "type": "string", "required": true, "max_length": 16},
+    {"name": "student_number", "label": "学号（解析学生用）", "type": "string", "required": false},
+    {"name": "note", "label": "备注", "type": "string", "required": false, "max_length": 200}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/",
+    "create": "POST /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/",
+    "update": "PATCH /api/classes/{class_id}/class-affairs/seating-plans/{plan_id}/seats/{seat_id}/"
+  },
+  "notes": "源表座位格需先映射为 row/column；空位不写 student。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["座位记录字段字典"]}
+  ]
+}

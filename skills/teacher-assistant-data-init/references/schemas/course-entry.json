@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "system_version": "0.6.0",
+  "entity": "course_entry",
+  "entity_label": "课程表",
+  "scope": "classroom",
+  "match_keys": ["weekday", "period"],
+  "preferred_match_keys": ["id"],
+  "write_roles": ["SUPER_ADMIN"],
+  "read_roles": ["SUPER_ADMIN"],
+  "fields": [
+    {"name": "weekday", "label": "星期", "type": "integer", "required": true, "values": [1,2,3,4,5]},
+    {"name": "period", "label": "节次/时段", "type": "string", "required": true, "max_length": 40},
+    {"name": "start_time", "label": "开始时间", "type": "string", "required": false, "max_length": 20},
+    {"name": "end_time", "label": "结束时间", "type": "string", "required": false, "max_length": 20},
+    {"name": "subject", "label": "课程/活动", "type": "string", "required": false, "max_length": 120},
+    {"name": "teacher", "label": "教师", "type": "string", "required": false, "max_length": 80},
+    {"name": "week_mode", "label": "单双周/临时", "type": "string", "required": false, "max_length": 20},
+    {"name": "remark", "label": "备注", "type": "string", "required": false, "max_length": 200}
+  ],
+  "api": {
+    "list": "GET /api/classes/{class_id}/class-affairs/courses/",
+    "create": "POST /api/classes/{class_id}/class-affairs/courses/",
+    "update": "PATCH /api/classes/{class_id}/class-affairs/courses/{course_id}/"
+  },
+  "notes": "课程表 X1 按星期与节次/时段映射；午休等非课程格不导入。",
+  "changelog": [
+    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["课程表结构数据字段字典"]}
+  ]
+}
