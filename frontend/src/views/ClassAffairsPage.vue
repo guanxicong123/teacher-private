@@ -92,6 +92,8 @@ const seatSaving = ref(false);
 const seatError = ref("");
 const editingSeat = ref<Seat | null>(null);
 const seatForm = reactive({ row: "", column: "", student: "", note: "" });
+const draggingSeat = ref<Seat | null>(null);
+const dragOverKey = ref("");
 
 const bedDialog = ref(false);
 const bedSaving = ref(false);
@@ -193,14 +195,14 @@ const dutyAreas = computed(() =>
 );
 
 const SEAT_ROWS = [
-  { value: "3", label: "前排" },
-  { value: "5", label: "第1排" },
-  { value: "6", label: "第2排" },
-  { value: "7", label: "第3排" },
-  { value: "8", label: "第4排" },
-  { value: "9", label: "第5排" },
-  { value: "10", label: "第6排" },
-  { value: "13", label: "后排" },
+  { value: "3", label: "第7排" },
+  { value: "5", label: "第6排" },
+  { value: "6", label: "第5排" },
+  { value: "7", label: "第4排" },
+  { value: "8", label: "第3排" },
+  { value: "9", label: "第2排" },
+  { value: "10", label: "第1排" },
+  { value: "13", label: "讲台旁" },
 ];
 const SEAT_COLUMNS = ["C", "E", "G", "H", "J", "K", "M", "O"];
 const SEAT_CELLS = [
@@ -242,6 +244,8 @@ const seatGrid = computed(() =>
     })),
   })),
 );
+const seatMainRows = computed(() => seatGrid.value.filter((row) => row.value !== "13"));
+const podiumSeat = computed(() => seatByPosition.value.get("13::G") || null);
 
 function seatColumnLabel(column: string) {
   const index = SEAT_COLUMNS.indexOf(column);
@@ -693,6 +697,114 @@ async function removeSeat(seat: Seat) {
   }
 }
 
+function seatPositionKey(row: string, column: string) {
+  return `${row}::${column}`;
+}
+
+function onSeatDragStart(seat: Seat, event: DragEvent) {
+  if (!canWrite.value || !seat.student) return;
+  draggingSeat.value = seat;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", seat.id);
+  }
+}
+
+function onSeatDragOver(row: string, column: string, valid = true) {
+  if (!draggingSeat.value || !valid) return;
+  dragOverKey.value = seatPositionKey(row, column);
+}
+
+function onSeatDragLeave(row: string, column: string) {
+  if (dragOverKey.value === seatPositionKey(row, column)) dragOverKey.value = "";
+}
+
+function onSeatDragEnd() {
+  draggingSeat.value = null;
+  dragOverKey.value = "";
+}
+
+async function onSeatDrop(row: string, column: string) {
+  const source = draggingSeat.value;
+  draggingSeat.value = null;
+  dragOverKey.value = "";
+  if (
+    !source ||
+    !source.student ||
+    !canWrite.value ||
+    !currentPlanId.value ||
+    !isValidSeatCell(row, column)
+  ) {
+    return;
+  }
+  if (source.row === row && source.column === column) return;
+
+  const target = seatByPosition.value.get(seatPositionKey(row, column)) || null;
+  const base = `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/`;
+  try {
+    if (!target) {
+      const { data: created } = await api.post<Seat>(base, {
+        row,
+        column,
+        student: source.student,
+        note: source.note,
+      });
+      try {
+        await api.patch(`${base}${source.id}/`, {
+          student: null,
+          version: source.version,
+        });
+      } catch (error) {
+        await api.delete(`${base}${created.id}/`, { data: { version: created.version } });
+        throw error;
+      }
+      ElMessage.success("已移动座位");
+    } else if (target.id === source.id) {
+      return;
+    } else if (!target.student) {
+      await api.patch(`${base}${target.id}/`, {
+        student: source.student,
+        version: target.version,
+      });
+      try {
+        await api.patch(`${base}${source.id}/`, {
+          student: null,
+          version: source.version,
+        });
+      } catch (error) {
+        await api.patch(`${base}${target.id}/`, {
+          student: null,
+          version: target.version + 1,
+        });
+        throw error;
+      }
+      ElMessage.success("已移动座位");
+    } else {
+      await api.patch(`${base}${source.id}/`, {
+        student: target.student,
+        version: source.version,
+      });
+      try {
+        await api.patch(`${base}${target.id}/`, {
+          student: source.student,
+          version: target.version,
+        });
+      } catch (error) {
+        await api.patch(`${base}${source.id}/`, {
+          student: source.student,
+          version: source.version + 1,
+        });
+        throw error;
+      }
+      ElMessage.success("已交换座位");
+    }
+  } catch (error) {
+    ElMessage.error(errorMessage(error));
+  } finally {
+    await loadSeats();
+  }
+}
+
 /* Dorm beds */
 function openBed(bed: DormBed | null = null, room = "", label = "") {
   editingBed.value = bed;
@@ -1102,8 +1214,12 @@ function exportSheet(sheet: string) {
         </div>
         <el-empty v-if="!currentPlanId" description="暂无座位表" />
         <template v-else>
-          <p class="duty-hint">双击座位可编辑；鼠标悬停显示右上角删除图标；点击空位可添加座位。</p>
+          <p class="duty-hint">拖拽学生座位可交换；双击编辑；鼠标悬停显示右上角删除图标；点击空位可添加座位。</p>
           <div class="seat-scroll">
+            <div class="seat-door-strip top">
+              <span class="seat-door-side">阳台后门</span>
+              <span class="seat-door-main">后门</span>
+            </div>
             <table class="seat-grid" aria-label="座位表">
               <thead>
                 <tr>
@@ -1112,22 +1228,36 @@ function exportSheet(sheet: string) {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in seatGrid" :key="row.value">
+                <tr v-for="row in seatMainRows" :key="row.value">
                   <th class="seat-axis">{{ row.label }}</th>
                   <td
                     v-for="cell in row.cells"
                     :key="cell.column"
                     class="seat-cell"
-                    :class="{ 'seat-gap': !cell.valid }"
+                    :data-seat-position="`${row.value}:${cell.column}`"
+                    :class="{
+                      'seat-gap': !cell.valid,
+                      'seat-drop-hover': dragOverKey === seatPositionKey(row.value, cell.column),
+                    }"
+                    @dragover.prevent="onSeatDragOver(row.value, cell.column, cell.valid)"
+                    @dragleave="onSeatDragLeave(row.value, cell.column)"
+                    @drop.prevent.stop="onSeatDrop(row.value, cell.column)"
                   >
                     <template v-if="cell.valid">
                       <div
                         v-if="cell.seat"
                         class="seat-card"
+                        :class="{
+                          'seat-draggable': canWrite && Boolean(cell.seat.student),
+                          'seat-dragging': draggingSeat?.id === cell.seat.id,
+                        }"
+                        :draggable="canWrite && Boolean(cell.seat.student)"
                         :tabindex="canWrite ? 0 : -1"
-                        :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                        :title="canWrite ? '拖拽换位；双击编辑；悬停显示删除' : ''"
                         @dblclick="canWrite && openSeat(cell.seat)"
                         @keydown.enter="canWrite && openSeat(cell.seat)"
+                        @dragstart="onSeatDragStart(cell.seat, $event)"
+                        @dragend="onSeatDragEnd"
                       >
                         <button
                           v-if="canWrite"
@@ -1154,7 +1284,72 @@ function exportSheet(sheet: string) {
                       >＋</button>
                       <span v-else class="empty-cell">—</span>
                     </template>
+                    <span v-else-if="row.value === '3' && cell.column === 'C'" class="seat-feature">空调</span>
                   </td>
+                </tr>
+                <tr class="seat-door-tr">
+                  <td colspan="9">
+                    <div class="seat-door-strip bottom">
+                      <span class="seat-door-side">阳台前门</span>
+                      <span class="seat-door-main">前门</span>
+                    </div>
+                  </td>
+                </tr>
+                <tr class="seat-podium-row">
+                  <th class="seat-axis">讲台旁</th>
+                  <td class="seat-cell seat-gap"></td>
+                  <td class="seat-cell seat-gap"></td>
+                  <td
+                    class="seat-cell"
+                    data-seat-position="13:G"
+                    :class="{ 'seat-drop-hover': dragOverKey === '13::G' }"
+                    @dragover.prevent="onSeatDragOver('13', 'G', true)"
+                    @dragleave="onSeatDragLeave('13', 'G')"
+                    @drop.prevent.stop="onSeatDrop('13', 'G')"
+                  >
+                    <div
+                      v-if="podiumSeat"
+                      class="seat-card"
+                      :class="{
+                        'seat-draggable': canWrite && Boolean(podiumSeat.student),
+                        'seat-dragging': draggingSeat?.id === podiumSeat.id,
+                      }"
+                      :draggable="canWrite && Boolean(podiumSeat.student)"
+                      :tabindex="canWrite ? 0 : -1"
+                      :title="canWrite ? '拖拽换位；双击编辑；悬停显示删除' : ''"
+                      @dblclick="canWrite && openSeat(podiumSeat)"
+                      @keydown.enter="canWrite && openSeat(podiumSeat)"
+                      @dragstart="onSeatDragStart(podiumSeat, $event)"
+                      @dragend="onSeatDragEnd"
+                    >
+                      <button
+                        v-if="canWrite"
+                        type="button"
+                        class="icon-delete seat-delete"
+                        title="删除"
+                        aria-label="删除"
+                        @click.stop="removeSeat(podiumSeat)"
+                        @dblclick.stop
+                      >
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
+                        </svg>
+                      </button>
+                      <span class="seat-name" :class="{ unassigned: !podiumSeat.student_detail }">{{ podiumSeat.student_detail?.name || "待指定" }}</span>
+                      <span v-if="podiumSeat.note" class="seat-note">{{ podiumSeat.note }}</span>
+                    </div>
+                    <button
+                      v-else-if="canWrite"
+                      type="button"
+                      class="seat-empty"
+                      title="添加座位"
+                      @click="openSeat(null, '13', 'G')"
+                    >＋</button>
+                    <span v-else class="empty-cell">—</span>
+                  </td>
+                  <td colspan="3" class="seat-podium"><span>讲台</span></td>
+                  <td class="seat-cell seat-gap"></td>
+                  <td class="seat-cell seat-gap"></td>
                 </tr>
               </tbody>
             </table>
@@ -1735,6 +1930,44 @@ function exportSheet(sheet: string) {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
 }
+.seat-door-strip {
+  display: grid;
+  grid-template-columns: 86px repeat(8, minmax(0, 1fr));
+  align-items: stretch;
+  width: 100%;
+  min-width: 860px;
+  background: #fbf7ef;
+}
+.seat-door-strip.top {
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.seat-door-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 4px;
+  border-right: 1px solid var(--el-border-color-lighter);
+  color: #9a7a47;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+}
+.seat-door-main {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  color: #9a7a47;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+.seat-door-tr td {
+  padding: 0;
+  border-right: 0;
+  background: transparent;
+}
 .seat-grid {
   width: 100%;
   min-width: 860px;
@@ -1777,7 +2010,35 @@ function exportSheet(sheet: string) {
   text-align: center;
 }
 .seat-cell.seat-gap {
-  background: var(--el-fill-color-lighter);
+  background: transparent;
+}
+.seat-cell.seat-drop-hover {
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 0 0 0 2px var(--el-color-primary-light-5);
+}
+.seat-feature {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.seat-podium-row td {
+  height: 66px;
+  vertical-align: middle;
+}
+.seat-podium {
+  background: #f6f1e7 !important;
+  color: #9a7a47 !important;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-align: center !important;
 }
 .seat-card {
   position: relative;
@@ -1800,6 +2061,15 @@ function exportSheet(sheet: string) {
 .seat-card:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 1px;
+}
+.seat-card.seat-draggable {
+  cursor: grab;
+}
+.seat-card.seat-draggable:active {
+  cursor: grabbing;
+}
+.seat-card.seat-dragging {
+  opacity: 0.38;
 }
 .seat-name {
   font-size: 14px;

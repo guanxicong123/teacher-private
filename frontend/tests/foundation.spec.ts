@@ -884,6 +884,13 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
   await planPrompt.getByRole("button", { name: "创建", exact: true }).click();
   await expect(planPrompt).toHaveCount(0);
   await expect(page.locator(".seat-grid")).toBeVisible();
+  await expect(page.locator(".seat-door-strip.top")).toContainText("后门");
+  await expect(page.locator(".seat-door-strip.bottom")).toContainText("前门");
+  await expect(page.locator(".seat-podium")).toContainText("讲台");
+  const seatAxes = await page.locator(".seat-grid tbody .seat-axis").allInnerTexts();
+  expect(seatAxes[0]).toBe("第7排");
+  expect(seatAxes[6]).toBe("第1排");
+  expect(seatAxes[7]).toBe("讲台旁");
   await page.locator(".seat-empty").first().click();
   const seatDialog = page.getByRole("dialog", { name: "新增座位" });
   await seatDialog
@@ -898,6 +905,27 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
   await seatDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(seatDialog).toHaveCount(0);
   await expect(page.locator(".seat-card")).toContainText("事件学生甲");
+  await page.locator('[data-seat-position="5:E"] .seat-empty').click();
+  const secondSeatDialog = page.getByRole("dialog", { name: "新增座位" });
+  await secondSeatDialog
+    .locator("#seat-student")
+    .locator("xpath=ancestor::div[contains(@class,'el-select__wrapper')]")
+    .click();
+  await page
+    .locator(".el-select-dropdown__item:visible")
+    .filter({ hasText: "事件学生乙" })
+    .first()
+    .click();
+  await secondSeatDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(secondSeatDialog).toHaveCount(0);
+  await expect(page.locator(".seat-card")).toHaveCount(2);
+  await expect(page.locator('[data-seat-position="3:E"] .seat-card')).toContainText("事件学生甲");
+  await expect(page.locator('[data-seat-position="5:E"] .seat-card')).toContainText("事件学生乙");
+  await page
+    .locator('[data-seat-position="3:E"] .seat-card')
+    .dragTo(page.locator('[data-seat-position="5:E"] .seat-card'));
+  await expect(page.locator('[data-seat-position="3:E"] .seat-card')).toContainText("事件学生乙");
+  await expect(page.locator('[data-seat-position="5:E"] .seat-card')).toContainText("事件学生甲");
 
   await page.getByRole("tab", { name: /^宿舍床位/ }).click();
   await page.getByRole("button", { name: "新增床位", exact: true }).click();
