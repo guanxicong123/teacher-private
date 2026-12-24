@@ -735,6 +735,26 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   await roleDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(roleDialog).toHaveCount(0);
   await expect(page.locator(".role-card").getByText("班长", { exact: true })).toBeVisible();
+  const roleCard = page.locator(".role-card").filter({ hasText: "班长" }).first();
+  const roleDelete = roleCard.getByRole("button", { name: "删除", exact: true });
+  const roleBeforeHover = await roleCard.boundingBox();
+  await expect(roleDelete).toBeHidden();
+  await roleCard.hover();
+  await expect(roleDelete).toBeVisible();
+  const roleAfterHover = await roleCard.boundingBox();
+  expect(roleAfterHover!.height).toBe(roleBeforeHover!.height);
+  const roleDeleteBox = await roleDelete.boundingBox();
+  expect(roleDeleteBox!.width).toBeLessThanOrEqual(24);
+  expect((await roleDelete.innerText()).trim()).toBe("");
+  expect(roleDeleteBox!.x).toBeGreaterThan(
+    roleAfterHover!.x + roleAfterHover!.width / 2,
+  );
+  await roleCard.dblclick();
+  const editRoleDialog = page.getByRole("dialog", { name: "编辑岗位" });
+  await expect(editRoleDialog).toBeVisible();
+  await expect(editRoleDialog.locator("#role-name")).toHaveValue("班长");
+  await editRoleDialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(editRoleDialog).toHaveCount(0);
 
   await page.getByRole("tab", { name: "物品购置" }).click();
   await page.getByRole("button", { name: "新增物品", exact: true }).click();

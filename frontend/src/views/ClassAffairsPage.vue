@@ -404,13 +404,49 @@ function exportSheet(sheet: string) {
         </div>
         <el-empty v-if="!roles.length" description="暂无班干部" />
         <div v-else class="role-groups">
+          <p class="duty-hint">双击岗位卡片可编辑；鼠标悬停时显示右上角删除图标。</p>
           <section v-for="group in roleGroups" :key="group.value" class="role-group">
             <div class="group-title">
               <span class="group-badge">{{ group.label }}</span>
               <span class="muted">{{ group.roles.length }} 个岗位</span>
             </div>
             <div class="role-grid">
-              <div v-for="role in group.roles" :key="role.id" class="role-card">
+              <div
+                v-for="role in group.roles"
+                :key="role.id"
+                class="role-card"
+                :class="{ 'can-edit': canWrite }"
+                :tabindex="canWrite ? 0 : -1"
+                :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                @dblclick="canWrite && openRole(role)"
+                @keydown.enter="canWrite && openRole(role)"
+              >
+                <button
+                  v-if="canWrite"
+                  type="button"
+                  class="role-delete"
+                  title="删除"
+                  aria-label="删除"
+                  @click.stop="removeRole(role)"
+                  @dblclick.stop
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4h8v2" />
+                    <path d="M19 6l-1 14H6L5 6" />
+                    <path d="M10 11v6M14 11v6" />
+                  </svg>
+                </button>
                 <div class="role-main">
                   <span class="role-name">{{ role.role_name }}</span>
                   <span
@@ -419,10 +455,6 @@ function exportSheet(sheet: string) {
                   >{{ role.student_detail?.name || "待指定" }}</span>
                 </div>
                 <p v-if="role.note" class="role-note">{{ role.note }}</p>
-                <div class="role-actions">
-                  <el-button link type="primary" :disabled="!canWrite" @click="openRole(role)">编辑</el-button>
-                  <el-button link type="danger" :disabled="!canWrite" @click="removeRole(role)">删除</el-button>
-                </div>
               </div>
             </div>
           </section>
@@ -654,17 +686,32 @@ function exportSheet(sheet: string) {
   gap: 10px;
 }
 .role-card {
+  position: relative;
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
   background: var(--el-fill-color-blank);
+  outline: none;
+}
+.role-card.can-edit {
+  cursor: pointer;
+  user-select: none;
+}
+.role-card.can-edit:hover {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
+}
+.role-card.can-edit:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
 }
 .role-main {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  padding-right: 20px;
 }
 .role-name {
   color: var(--el-text-color-secondary);
@@ -684,10 +731,44 @@ function exportSheet(sheet: string) {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-.role-actions {
+.role-delete {
+  position: absolute;
+  top: 5px;
+  right: 5px;
   display: flex;
-  gap: 4px;
-  margin-top: 4px;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--el-color-danger);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+.role-card:hover .role-delete,
+.role-card:focus-within .role-delete {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.role-delete:hover {
+  background: var(--el-color-danger-light-9);
+}
+.role-delete:focus-visible {
+  outline: 2px solid var(--el-color-danger);
+  outline-offset: 1px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.role-delete svg {
+  display: block;
 }
 .duty-matrix-wrap {
   overflow-x: auto;
