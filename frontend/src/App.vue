@@ -83,6 +83,7 @@ async function signOut() {
       <el-aside width="220px" class="sidebar">
         <div class="brand">教师工作助手</div>
         <el-menu router :default-active="activeMenu">
+          <el-menu-item index="/workbench">工作台</el-menu-item>
           <el-menu-item index="/classes">
             {{ workspace.isAdmin ? "班级管理" : "班级列表" }}
           </el-menu-item>

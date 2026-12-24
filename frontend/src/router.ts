@@ -8,12 +8,14 @@ import ParentInfoPage from "./views/ParentInfoPage.vue";
 import StudentsPage from "./views/StudentsPage.vue";
 import StudentHistoryPage from "./views/StudentHistoryPage.vue";
 import TodosPage from "./views/TodosPage.vue";
+import WorkbenchPage from "./views/WorkbenchPage.vue";
 import { useWorkspace } from "./store";
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/login", component: LoginPage },
+    { path: "/workbench", component: WorkbenchPage },
     { path: "/classes", component: ClassesPage },
     { path: "/students", component: StudentsPage },
     {

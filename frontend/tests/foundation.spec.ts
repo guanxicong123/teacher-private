@@ -938,3 +938,37 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
   await page.goto("/class-affairs");
   await expect(page).toHaveURL(/classes$/);
 });
+
+test("workbench: quiet daily overview for admin and read-only role boundary", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.clock.setFixedTime(new Date("2026-12-21T09:00:00+08:00"));
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "工作台" }).click();
+  await expect(page.getByRole("heading", { name: "早上好，老师" })).toBeVisible();
+  await expect(page.locator(".wb-card-courses")).toContainText("数学");
+  await expect(page.locator(".wb-card-duty")).toContainText("黑板");
+  await expect(page.locator(".wb-card-duty")).toContainText("事件学生甲");
+  await expect(page.locator(".wb-card-todos")).toBeVisible();
+  expect(await page.locator(".wb-todo").count()).toBeLessThanOrEqual(3);
+
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("user");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("New-User-Password-852!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "工作台" }).click();
+  await expect(page.locator(".wb-guest")).toContainText("只读用户");
+  await expect(page.locator(".wb-card-courses")).toHaveCount(0);
+  await expect(page.locator(".wb-card-duty")).toHaveCount(0);
+  await expect(page.locator(".wb-card-todos")).toHaveCount(0);
+});
