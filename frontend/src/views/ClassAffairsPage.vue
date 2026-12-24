@@ -464,6 +464,7 @@ function exportSheet(sheet: string) {
         </div>
         <el-empty v-if="!duties.length" description="暂无值日排班" />
         <div v-else class="duty-sections">
+          <p class="duty-hint">双击姓名可编辑；鼠标悬停时显示删除按钮。</p>
           <section v-for="area in dutyAreas" :key="area.value" class="duty-area">
             <div class="group-title">
               <span class="group-badge">{{ area.label }}</span>
@@ -486,11 +487,15 @@ function exportSheet(sheet: string) {
                           v-for="entry in dutyEntries(area.value, day.value, task)"
                           :key="entry.id"
                           class="duty-entry"
+                          :class="{ 'can-edit': canWrite }"
+                          :tabindex="canWrite ? 0 : -1"
+                          :title="canWrite ? '双击编辑；悬停显示删除' : ''"
+                          @dblclick="canWrite && openDuty(entry)"
+                          @keydown.enter="canWrite && openDuty(entry)"
                         >
                           <span class="duty-names">{{ dutyStudentNames(entry) || "待指定" }}</span>
-                          <span class="duty-actions">
-                            <el-button link type="primary" size="small" :disabled="!canWrite" @click="openDuty(entry)">编辑</el-button>
-                            <el-button link type="danger" size="small" :disabled="!canWrite" @click="removeDuty(entry)">删除</el-button>
+                          <span v-if="canWrite" class="duty-actions">
+                            <el-button link type="danger" size="small" @click.stop="removeDuty(entry)">删除</el-button>
                           </span>
                         </div>
                       </template>
@@ -706,6 +711,21 @@ function exportSheet(sheet: string) {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  outline: none;
+}
+.duty-entry.can-edit {
+  cursor: pointer;
+  user-select: none;
+}
+.duty-entry.can-edit:hover {
+  background: var(--el-color-primary-light-9);
+}
+.duty-entry.can-edit:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
 }
 .duty-names {
   font-weight: 600;
@@ -713,8 +733,18 @@ function exportSheet(sheet: string) {
   word-break: break-all;
 }
 .duty-actions {
-  display: flex;
+  display: none;
+  align-items: center;
   gap: 2px;
+}
+.duty-entry:hover .duty-actions,
+.duty-entry:focus-within .duty-actions {
+  display: flex;
+}
+.duty-hint {
+  margin: -4px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .empty-cell {
   color: var(--el-text-color-placeholder);

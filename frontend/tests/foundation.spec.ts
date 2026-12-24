@@ -761,6 +761,20 @@ test("class affairs: maintain roles, items, duty roster and export original shee
   await dutyDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dutyDialog).toHaveCount(0);
   await expect(page.locator(".duty-matrix").getByText("黑板", { exact: true })).toBeVisible();
+  const dutyEntry = page
+    .locator(".duty-entry")
+    .filter({ hasText: "事件学生甲" })
+    .first();
+  const deleteButton = dutyEntry.getByRole("button", { name: "删除", exact: true });
+  await expect(deleteButton).toBeHidden();
+  await dutyEntry.hover();
+  await expect(deleteButton).toBeVisible();
+  await dutyEntry.dblclick();
+  const editDutyDialog = page.getByRole("dialog", { name: "编辑排班" });
+  await expect(editDutyDialog).toBeVisible();
+  await expect(editDutyDialog.locator("#duty-task")).toHaveValue("黑板");
+  await editDutyDialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(editDutyDialog).toHaveCount(0);
 
   const exportWait = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出值日表", exact: true }).click();
