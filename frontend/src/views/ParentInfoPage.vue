@@ -10,7 +10,12 @@ import {
 } from "../api";
 import { useWorkspace } from "../store";
 
+import ExcelTransfer from "../components/ExcelTransfer.vue";
+
 const workspace = useWorkspace();
+let batchGeneration = 0;
+let responseGeneration = 0;
+let studentGeneration = 0;
 
 const batches = ref<ParentCollectionBatch[]>([]);
 const selectedBatchId = ref("");
@@ -79,7 +84,17 @@ function resetFilters() {
   filterPsych.value = "";
 }
 
+async function fetchPages<T>(path: string) {
+  const result: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const { data } = await api.get<{ results: T[]; next: string | null }>(path, { params: { page } });
+    result.push(...data.results);
+    if (!data.next) return result;
+  }
+}
+
 async function loadBatches() {
+  const generation = ++batchGeneration;
   const classId = workspace.selectedId;
   if (!classId || !workspace.currentClass) {
     batches.value = [];
@@ -90,35 +105,36 @@ async function loadBatches() {
   loading.value = true;
   loadError.value = "";
   try {
-    const { data } = await api.get<{ results: ParentCollectionBatch[] }>(
-      `classes/${classId}/parent-collections/`,
-    );
-    batches.value = data.results;
+    const data = await fetchPages<ParentCollectionBatch>(`classes/${classId}/parent-collections/`);
+    if (generation !== batchGeneration || classId !== workspace.selectedId) return;
+    batches.value = data;
     if (!batches.value.some((item) => item.id === selectedBatchId.value)) {
       selectedBatchId.value = batches.value[0]?.id || "";
     }
     await Promise.all([loadResponses(), loadStudents()]);
   } catch (error) {
-    loadError.value = errorMessage(error);
+    if (generation === batchGeneration) loadError.value = errorMessage(error);
   } finally {
-    loading.value = false;
+    if (generation === batchGeneration) loading.value = false;
   }
 }
 
 async function loadStudents() {
+  const generation = ++studentGeneration;
   const classId = workspace.selectedId;
   if (!classId) return;
   try {
-    const { data } = await api.get<{ results: Student[] }>(
-      `classes/${classId}/students/`,
-    );
-    students.value = data.results;
+    const data = await fetchPages<Student>(`classes/${classId}/students/`);
+    if (generation === studentGeneration && classId === workspace.selectedId) students.value = data;
   } catch (error) {
-    ElMessage.error(errorMessage(error));
+    if (generation === studentGeneration && classId === workspace.selectedId) ElMessage.error(errorMessage(error));
   }
 }
 
 async function loadResponses() {
+  const generation = ++responseGeneration;
+  const batchId = selectedBatchId.value;
+  responses.value = [];
   const classId = workspace.selectedId;
   if (!classId || !selectedBatchId.value) {
     responses.value = [];
@@ -133,11 +149,11 @@ async function loadResponses() {
     params.set("psychological_follow_up", filterPsych.value);
   try {
     const { data } = await api.get<{ count: number; results: ParentCollectionResponse[] }>(
-      `classes/${classId}/parent-collections/${selectedBatchId.value}/responses/?${params}`,
+      `classes/${classId}/parent-collections/${batchId}/responses/?${params}`,
     );
-    responses.value = data.results;
+    if (generation === responseGeneration && classId === workspace.selectedId && batchId === selectedBatchId.value) responses.value = data.results;
   } catch (error) {
-    ElMessage.error(errorMessage(error));
+    if (generation === responseGeneration && classId === workspace.selectedId && batchId === selectedBatchId.value) ElMessage.error(errorMessage(error));
   }
 }
 
@@ -156,6 +172,13 @@ watch(
   () => {
     if (!initialized.value) return;
     resetFilters();
+    responseGeneration += 1;
+    studentGeneration += 1;
+    batches.value = [];
+    students.value = [];
+    responses.value = [];
+    batchDialog.value = false;
+    responseDialog.value = false;
     selectedBatchId.value = "";
     void loadBatches();
   },
@@ -318,6 +341,15 @@ async function selectBatch(batchId: string) {
         </template>
       </div>
 
+      <ExcelTransfer
+        :class-id="workspace.selectedId"
+        :class-name="workspace.currentClass?.name || ''"
+        kind="parents"
+        :batch-id="selectedBatchId"
+        :batch-name="currentBatch?.name"
+        :can-import="workspace.isAdmin && !workspace.currentClass?.archived"
+        @committed="loadBatches"
+      />
       <div class="filter-row">
         <el-input
           v-model="search"

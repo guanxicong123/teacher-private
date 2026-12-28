@@ -55,6 +55,9 @@ class ParentCollectionBatchViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), "classroom": self.get_classroom()}
 
     def ensure_writable(self):
+        self._classroom = get_object_or_404(
+            Classroom.objects.select_for_update(), pk=self.kwargs["class_id"]
+        )
         if self.get_classroom().archived:
             raise ClassroomArchived()
 
@@ -65,6 +68,7 @@ class ParentCollectionBatchViewSet(viewsets.ModelViewSet):
         if version != instance.version:
             raise ParentCollectionConflict()
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         self.ensure_writable()
         serializer = self.get_serializer(data=request.data)
@@ -110,9 +114,13 @@ class ParentCollectionResponseView(APIView):
     permission_classes = [AdminOnly]
 
     def setup_batch(self, class_id, batch_id):
-        self.classroom = get_object_or_404(Classroom, pk=class_id)
+        classes = Classroom.objects.all()
+        batches = ParentCollectionBatch.objects.all()
+        if self.request.method == "PUT":
+            classes, batches = classes.select_for_update(), batches.select_for_update()
+        self.classroom = get_object_or_404(classes, pk=class_id)
         self.batch = get_object_or_404(
-            ParentCollectionBatch.objects.select_related("classroom"),
+            batches,
             pk=batch_id,
             classroom=self.classroom,
         )
@@ -161,7 +169,10 @@ class ParentCollectionResponseView(APIView):
             if self.classroom.archived:
                 raise ClassroomArchived()
             student = get_object_or_404(Student, pk=student_id, classroom=self.classroom)
-            existing = self.response_queryset().filter(student=student).first()
+            existing = (
+                self.response_queryset().select_for_update(of=("self",))
+                .filter(student=student).first()
+            )
             serializer = ParentCollectionResponseSerializer(
                 existing, data=request.data, context={"request": request}
             )
@@ -222,11 +233,14 @@ class ParentCollectionResponseImport(APIView):
 
     def post(self, request, class_id, batch_id):
         with transaction.atomic():
-            classroom = get_object_or_404(Classroom, pk=class_id)
+            classroom = get_object_or_404(
+                Classroom.objects.select_for_update(), pk=class_id
+            )
             if classroom.archived:
                 raise ClassroomArchived()
             batch = get_object_or_404(
-                ParentCollectionBatch, pk=batch_id, classroom=classroom
+                ParentCollectionBatch.objects.select_for_update(),
+                pk=batch_id, classroom=classroom
             )
             items = request.data.get("items")
             if not isinstance(items, list) or not items:

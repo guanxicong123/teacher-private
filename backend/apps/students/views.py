@@ -56,6 +56,9 @@ class StudentViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), "classroom": self.get_classroom()}
 
     def ensure_writable(self):
+        self._classroom = get_object_or_404(
+            Classroom.objects.select_for_update(), pk=self.kwargs["class_id"]
+        )
         if self.get_classroom().archived:
             raise ClassroomArchived()
 
@@ -69,6 +72,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     def duplicate_number_error(self):
         return ValidationError({"student_number": ["该班级已存在相同学号。"]})
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         self.ensure_writable()
         return super().create(request, *args, **kwargs)

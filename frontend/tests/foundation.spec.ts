@@ -1,4 +1,6 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
 import { expect, test, type Locator, type Route } from "@playwright/test";
 
 test("default login, class lifecycle, password changes and read-only account", async ({
@@ -1042,4 +1044,108 @@ test("class affairs: a delayed previous class response cannot replace current cl
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(page.getByText("旧班延迟职务", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "班务管理" })).toBeVisible();
+});
+
+test("Excel UI: roster and parent preview, stable roundtrip, role export and class reset", async ({ page }) => {
+  test.setTimeout(90_000);
+  function makeExcel(headers: string[], rows: string[][]) {
+    return execFileSync(resolve("../.venv/Scripts/python.exe"), ["-c", "import sys,json,io; from openpyxl import Workbook; d=json.load(sys.stdin); w=Workbook(); w.active.append(d['headers']); [w.active.append(r) for r in d['rows']]; b=io.BytesIO(); w.save(b); sys.stdout.buffer.write(b.getvalue())"], { input: JSON.stringify({ headers, rows }), env: { ...process.env, PYTHONUTF8: "1" } });
+  }
+  function modifyExcel(content: Buffer, python: string) {
+    return execFileSync(resolve("../.venv/Scripts/python.exe"), ["-c", `import sys,io; from openpyxl import load_workbook; w=load_workbook(io.BytesIO(sys.stdin.buffer.read())); s=w.active; ${python}; b=io.BytesIO(); w.save(b); sys.stdout.buffer.write(b.getvalue())`], { input: content, env: { ...process.env, PYTHONUTF8: "1" } });
+  }
+  async function downloadBook() {
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: "导出 Excel", exact: true }).click();
+    const path = await (await pending).path();
+    expect(path).toBeTruthy();
+    return readFileSync(path!);
+  }
+  async function upload(content: Buffer, name: string) {
+    await page.getByRole("button", { name: "导入 / 回导 Excel", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `${name}导入预览`, exact: true });
+    await dialog.getByLabel("选择 Excel 文件").setInputFiles({ name: "虚构回归.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: content });
+    await dialog.getByRole("button", { name: "预览差异", exact: true }).click();
+    await expect(dialog.locator(".excel-summary")).toBeVisible();
+    return dialog;
+  }
+  async function confirm(dialog: Locator) {
+    await dialog.getByRole("button", { name: "确认导入", exact: true }).click();
+    await expect(dialog.getByText("此批次已提交，再次确认不会重复写入。", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "确认导入", exact: true })).toBeDisabled();
+    await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page.getByLabel("密码", { exact: true }).fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await page.getByRole("button", { name: "新建班级", exact: true }).click();
+  await page.getByLabel("班级名称", { exact: true }).fill("Excel验证班");
+  await page.getByRole("button", { name: "保存班级", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Excel验证班", level: 2 })).toBeVisible();
+  await page.getByRole("menuitem", { name: "学生花名册" }).click();
+  const templateDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "下载填写模板", exact: true }).click();
+  expect((await templateDownload).suggestedFilename()).toContain("填写模板");
+  const original = makeExcel(["学号", "姓名", "住宿安排", "课间餐标记"], [["00071", "回导学生甲", "半走读", "是"], ["00072", "回导学生乙", "住宿", "否"]]);
+  let dialog = await upload(original, "学生花名册");
+  await expect(dialog.locator(".excel-summary")).toContainText("新增 2");
+  await confirm(dialog);
+  await expect(page.getByRole("row").filter({ hasText: "00071" })).toContainText("回导学生甲");
+  const exported = await downloadBook();
+  const updated = modifyExcel(exported, "s.cell(2,1,'00079'); s.cell(2,2,'回导甲改名'); a=[c.value for c in s[2]]; b=[c.value for c in s[3]]; [setattr(s.cell(2,i),'value',v) for i,v in enumerate(b,1)]; [setattr(s.cell(3,i),'value',v) for i,v in enumerate(a,1)]");
+  dialog = await upload(updated, "学生花名册");
+  await expect(dialog.locator(".excel-summary")).toContainText("更新 1");
+  await expect(dialog.locator(".excel-summary")).toContainText("无变化 1");
+  await confirm(dialog);
+  await expect(page.getByRole("row").filter({ hasText: "00079" })).toContainText("回导甲改名");
+  dialog = await upload(exported, "学生花名册");
+  await expect(dialog.locator(".excel-summary")).toContainText("冲突 1");
+  await expect(dialog.getByRole("button", { name: "确认导入", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+  const classId = await page.evaluate(() => localStorage.getItem("teacher.class"));
+  const roster = (await (await page.request.get(`/api/classes/${classId}/students/`)).json()).results;
+  expect(roster).toHaveLength(2);
+  expect(roster.find((student: { student_number: string }) => student.student_number === "00079").version).toBe(2);
+
+  await page.getByRole("menuitem", { name: "家长信息" }).click();
+  await page.getByRole("button", { name: "新建批次", exact: true }).click();
+  await page.getByLabel("批次名称", { exact: true }).fill("Excel回导批次");
+  await page.getByRole("button", { name: "保存批次", exact: true }).click();
+  await expect(page.getByText("Excel回导批次（0 条）").first()).toBeVisible();
+  dialog = await upload(makeExcel(["学号", "填表人", "父亲手机号码", "是否独生子女？"], [["00079", "虚构家长", "00123456789", "否"]]), "家长信息");
+  await expect(dialog).toContainText("Excel回导批次");
+  await expect(dialog.locator(".excel-summary")).toContainText("新增 1");
+  await confirm(dialog);
+  await expect(page.locator('.el-table[aria-label="家长信息列表"] .el-table__body')).toContainText("虚构家长");
+  const parents = await downloadBook();
+  const parentUpdate = modifyExcel(parents, "h=[c.value for c in s[1]]; r=next(r for r in s.iter_rows(min_row=2) if r[0].value=='00079'); r[h.index('父亲手机号码')].value='00987654321'");
+  dialog = await upload(parentUpdate, "家长信息");
+  await expect(dialog).toContainText("00123456789 → 00987654321");
+  await confirm(dialog);
+  dialog = await upload(parentUpdate, "家长信息");
+  await expect(dialog.locator(".excel-summary")).toContainText("冲突 1");
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+  await page.getByRole("menuitem", { name: "学生花名册" }).click();
+  await page.getByRole("button", { name: "导入 / 回导 Excel", exact: true }).click();
+  const resetDialog = page.getByRole("dialog", { name: "学生花名册导入预览", exact: true });
+  await resetDialog.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(resetDialog).toBeHidden();
+  await page.locator(".class-switch .el-select").click();
+  await page.getByRole("option").filter({ hasNotText: "Excel验证班" }).first().click();
+  await page.getByRole("button", { name: "导入 / 回导 Excel", exact: true }).click();
+  await expect(resetDialog.locator(".excel-summary")).toHaveCount(0);
+  await expect(resetDialog.getByRole("button", { name: "确认导入", exact: true })).toBeDisabled();
+  await resetDialog.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(resetDialog).toBeHidden();
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("user");
+  await page.getByLabel("密码", { exact: true }).fill("New-User-Password-852!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await page.getByRole("menuitem", { name: "学生花名册" }).click();
+  await expect(page.getByRole("button", { name: "导入 / 回导 Excel", exact: true })).toHaveCount(0);
+  const publicContent = await downloadBook();
+  const headers = execFileSync(resolve("../.venv/Scripts/python.exe"), ["-c", "import sys,io,json; from openpyxl import load_workbook; w=load_workbook(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps([c.value for c in w.active[1]]))"], { input: publicContent, encoding: "utf8" });
+  expect(JSON.parse(headers)).toEqual(["学号", "姓名", "住宿安排"]);
 });

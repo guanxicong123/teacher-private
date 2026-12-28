@@ -6,6 +6,8 @@ import "element-plus/es/components/loading/style/css";
 import { api, errorMessage, type Boarding, type Student } from "../api";
 import { useWorkspace } from "../store";
 
+import ExcelTransfer from "../components/ExcelTransfer.vue";
+
 const workspace = useWorkspace();
 const router = useRouter();
 const students = ref<Student[]>([]);
@@ -228,6 +230,13 @@ async function remove(student: Student) {
       <el-button text @click="retryLoad">重新加载</el-button>
     </el-alert>
 
+    <ExcelTransfer
+      :class-id="workspace.selectedId"
+      :class-name="workspace.currentClass?.name || ''"
+      kind="students"
+      :can-import="canEdit"
+      @committed="loadStudents"
+    />
     <el-card shadow="never" class="roster-card">
       <template #header>
         <div class="roster-toolbar">
