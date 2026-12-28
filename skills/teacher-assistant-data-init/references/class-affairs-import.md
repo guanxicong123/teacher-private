@@ -57,7 +57,8 @@
 - 源表标注上下铺：**偶数床号=上铺，奇数床号=下铺**（`upper = 床号 % 2 == 0`）。
 - 仅当格中有姓名时创建/更新床位；空白床不创建记录，界面自动显示为空床；不要删除已有床位。
 - 床位只提交 room、bed_label 和 student，上下铺由床号确定。空宿舍用 `POST .../dorm-rooms/` 提交 room 创建。
-- 分配完学生后按 room 查 `GET .../dorm-rooms/`，带 version 提交 `PATCH .../dorm-rooms/{id}/`。宿舍舍长 leader 和内务舍长 housekeeping_leader 只选本宿舍学生 ID，值日组说明用 duty_groups。duty_a、duty_b、cleaning 分别对应 B16:G16、B17:G17、B20:G20，按顺序各六个文本。资料缺失时保留原安排，不猜测。
+- 分配完学生后按 room 查 `GET .../dorm-rooms/`，带 version 提交 `PATCH .../dorm-rooms/{id}/`。宿舍舍长 leader 和内务舍长 housekeeping_leader 使用本班学生 ID，不要求已入住本宿舍，设置舍长不改变床位，值日组说明用 duty_groups。duty_a、duty_b、cleaning 分别对应 B16:G16、B17:G17、B20:G20，按顺序各六个文本。资料缺失时保留原安排，不猜测。
+- 原始工作表的 `A4` 含“纪律舍长：… 内务舍长：…”，分别对应 `leader` 和 `housekeeping_leader`；按班级花名册唯一匹配。`A2/A3` 为原表的房号、班级及教师联系信息，不当作舍长或值日组数据。
 - 匹配键 `(room, bed_label)`；不要按姓名匹配床位。
 
 ## 课程表（course_entry）关键映射

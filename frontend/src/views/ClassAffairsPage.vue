@@ -1563,7 +1563,7 @@ function exportSheet(sheet: string) {
               </div>
               <div class="dorm-leaders">
                 <span v-for="field in leaderFields" :key="field.key">
-                  {{ field.label }}：{{ room.residents.find((person) => person.id === room[field.key])?.name || "待指定" }}
+                  {{ field.label }}：{{ students.find((person) => person.id === room[field.key])?.name || "待指定" }}
                 </span>
                 <span>值日组：{{ room.duty_groups || "待安排" }}</span>
               </div>
@@ -1777,8 +1777,8 @@ function exportSheet(sheet: string) {
         <template v-else>
           <div class="form-row-2">
             <el-form-item v-for="field in leaderFields" :key="field.key" :label="field.label">
-              <el-select v-model="roomForm[field.key]" clearable filterable :disabled="!roomResidents.length" :placeholder="roomResidents.length ? '选择本宿舍学生' : '请先分配床位'">
-                <el-option v-for="person in roomResidents" :key="person.id" :label="person.name + '（' + person.student_number + '）'" :value="person.id" />
+              <el-select v-model="roomForm[field.key]" clearable filterable :disabled="!students.length" :placeholder="students.length ? '选择本班学生' : '请先维护班级花名册'">
+                <el-option v-for="person in students" :key="person.id" :label="person.name + '（' + person.student_number + '）'" :value="person.id" />
               </el-select>
             </el-form-item>
           </div>

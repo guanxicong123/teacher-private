@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.2",
-  "system_version": "0.7.2",
+  "schema_version": "1.3",
+  "system_version": "0.7.3",
   "entity": "dorm_bed",
   "entity_label": "宿舍床位",
   "scope": "classroom",
@@ -74,7 +74,7 @@
     "upper_rule": "源表床号文字标注上下铺：偶数床号 = 上铺，奇数床号 = 下铺（例如 B5 的 6号床（上）、B6 的 5号床（下））。不要按奇偶以外的规则猜。",
     "empty_cells": "仅当 bed_cells 对应单元格有姓名时才创建床位记录；空白床不创建记录，UI 自动显示为空床。不要因为空白删除已有床位。",
     "name_parsing": "单元格值为学生姓名；去掉前后空白后按班级花名册唯一匹配，找不到或同名不写并列为冲突。",
-    "room_fields": "先分配学生，再按宿舍维护 leader、housekeeping_leader、duty_groups、duty_a、duty_b、cleaning。排班对应 B16:G16、B17:G17、B20:G20。"
+    "room_fields": "按宿舍维护 leader、housekeeping_leader、duty_groups、duty_a、duty_b、cleaning。两类舍长可为本班学生，不要求入住且不调床位。A4纪律舍长/内务舍长标签对应两类角色，A2/A3表头联系信息忽略；日常与大扫除分别按B16:G16、B17:G17、B20:G20六列映射，空白保留。"
   },
   "api": {
     "list": "GET /api/classes/{class_id}/class-affairs/dorm-beds/",
@@ -93,6 +93,15 @@
   },
   "notes": "room 取工作表名：D502宿舍→D502，D507→D507。按 (room,bed_label) 匹配，无 id 时不要按姓名匹配床位。导入后应核对 12 个床号的上下铺标记。",
   "changelog": [
+    {
+      "version": "1.3",
+      "system_version": "0.7.3",
+      "date": "2026-12-29",
+      "changes": [
+        "两类舍长允许所属班级学生，不要求入住且不改床位；跨班仍拒绝",
+        "补充原始Excel舍长A4来源，排除A2/A3联系信息"
+      ]
+    },
     {
       "version": "1.2",
       "system_version": "0.7.2",

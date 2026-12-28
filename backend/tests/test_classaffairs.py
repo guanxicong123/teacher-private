@@ -363,7 +363,6 @@ def test_room_occupancy_leadership_and_schedule(school):
     assert not DormBed.objects.exists()
     url = rooms + new.json()["id"] + "/"
     assert client.post(rooms, {"room": "D508"}, **fmt).status_code == 400
-    assert client.patch(url, {"leader": other, "version": 1}, **fmt).status_code == 400
     assert client.post(beds, {"room": "D508", "bed_label": "13"}, **fmt).status_code == 400
     bed = client.post(beds, {"room": "D508", "bed_label": "2", "upper": False, "student": student}, **fmt)
     assert bed.status_code == 201 and bed.json()["upper"] is True
@@ -438,3 +437,37 @@ def test_dorm_export_wraps_long_arrangements_without_changing_columns(school):
     room.save()
     with pytest.raises(ValueError, match="显示容量"):
         export_class_affairs_sheet(classroom, "D509宿舍")
+
+
+def test_room_leaders_can_be_any_class_student_without_changing_beds(school):
+    from apps.classaffairs.models import DormRoom
+    admin = as_user(school["admin"])
+    viewer = as_user(school["viewer"])
+    base = f"/api/classes/{school['classroom'].pk}/class-affairs/"
+    fmt = {"content_type": "application/json"}
+    created = admin.post(base + "dorm-rooms/", {
+        "room": "D507", "leader": str(school["a1"].pk),
+        "housekeeping_leader": str(school["a2"].pk),
+    }, **fmt)
+    assert created.status_code == 201, created.content
+    url = base + "dorm-rooms/" + created.json()["id"] + "/"
+    assert not DormBed.objects.exists()
+    room = DormRoom.objects.get(pk=created.json()["id"])
+    assert room.leader_id == school["a1"].pk and room.housekeeping_leader_id == school["a2"].pk
+    bed = DormBed.objects.create(classroom=school["classroom"], dorm=room, bed_label="1", student=school["a2"])
+    beds_before = list(DormBed.objects.values())
+    for field in ["leader", "housekeeping_leader"]:
+        denied = admin.patch(url, {field: str(school["outsider"].pk), "version": 1}, **fmt)
+        assert denied.status_code == 400
+    assert viewer.patch(url, {"leader": str(school["a1"].pk), "version": 1}, **fmt).status_code == 403
+    updated = admin.patch(url, {"housekeeping_leader": str(school["a1"].pk), "version": 1}, **fmt)
+    assert updated.status_code == 200
+    assert list(DormBed.objects.values()) == beds_before
+    sheet = load_workbook(io.BytesIO(response_bytes(admin.get(base + "exports/D507宿舍/"))))["D507宿舍"]
+    assert school["a1"].name in sheet["A2"].value and school["a1"].name in sheet["A3"].value
+    assert sheet["C12"].value == school["a2"].name
+    assert admin.patch(url, {"leader": None, "version": 1}, **fmt).status_code == 409
+    school["classroom"].archived = True
+    school["classroom"].save()
+    assert admin.patch(url, {"leader": None, "version": 2}, **fmt).status_code == 400
+    assert list(DormBed.objects.values()) == beds_before

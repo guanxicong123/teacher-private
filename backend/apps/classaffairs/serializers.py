@@ -233,9 +233,8 @@ class DormRoomSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({key: "请提交完整的六列安排。"})
         for field in ("leader", "housekeeping_leader"):
             student = attrs.get(field)
-            if student and (not self.instance or student.classroom_id != self.context["classroom"].id
-                            or not self.instance.beds.filter(student=student).exists()):
-                raise serializers.ValidationError({field: "请从本宿舍入住学生中选择舍长。"})
+            if student and student.classroom_id != self.context["classroom"].id:
+                raise serializers.ValidationError({field: "请从本班学生中选择舍长。"})
         return attrs
 
 
