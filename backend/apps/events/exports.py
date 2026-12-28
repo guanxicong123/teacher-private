@@ -1,3 +1,4 @@
+import hashlib
 import re
 import tempfile
 import uuid
@@ -30,9 +31,7 @@ from .serializers import record_sort_key
 
 
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-DOCX_MIME = (
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-)
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 ZIP_MIME = "application/zip"
 
 
@@ -43,7 +42,9 @@ class ExportSelectionError(Exception):
 class ExportIntegrityError(Exception):
     def __init__(self, problems):
         self.problems = problems
-        super().__init__("导出所需的附件原件缺失或校验失败，请先在事件详情中重试或恢复对应文件。")
+        super().__init__(
+            "导出所需的附件原件缺失或校验失败，请先在事件详情中重试或恢复对应文件。"
+        )
 
 
 class ExportBuildError(Exception):
@@ -248,9 +249,7 @@ def _workbook_bytes(workbook):
 def _workbook_title(ws, title, columns):
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=columns)
     _set_cell(ws, 1, 1, title, bold=True)
-    ws.cell(row=1, column=1).font = Font(
-        name="Microsoft YaHei", bold=True, size=14
-    )
+    ws.cell(row=1, column=1).font = Font(name="Microsoft YaHei", bold=True, size=14)
     ws.row_dimensions[1].height = 28
     ws.freeze_panes = "A4"
     ws.sheet_view.showGridLines = False
@@ -329,7 +328,14 @@ def build_timeline_workbook(selection):
     _set_widths(ws, [14, 10, 14, 20, 34, 28, 14, 26, 15])
 
     notification_sheet = workbook.create_sheet("通知对象")
-    notification_headers = ["学生", "关系", "状态", "沟通内容", "暂不通知原因", "计划日期"]
+    notification_headers = [
+        "学生",
+        "关系",
+        "状态",
+        "沟通内容",
+        "暂不通知原因",
+        "计划日期",
+    ]
     _workbook_title(
         notification_sheet,
         f"{event.event_number} {event.title} 通知对象",
@@ -343,7 +349,9 @@ def build_timeline_workbook(selection):
             notification.get_state_display(),
             notification.content,
             notification.reason,
-            notification.scheduled_date.isoformat() if notification.scheduled_date else "",
+            notification.scheduled_date.isoformat()
+            if notification.scheduled_date
+            else "",
         ]
         for column, value in enumerate(values, 1):
             _set_cell(notification_sheet, row_index, column, value, wrap=True)
@@ -516,7 +524,9 @@ def build_report_docx(selection):
     )
     document.add_heading("二、事件经过与处理过程", level=1)
     if not selection.records:
-        document.add_paragraph("本次导出范围未包含处理记录。" if selection.partial else "暂无处理记录。")
+        document.add_paragraph(
+            "本次导出范围未包含处理记录。" if selection.partial else "暂无处理记录。"
+        )
     for index, record in enumerate(selection.records, 1):
         document.add_heading(
             f"{index}. {record_datetime_label(record)}　{record.get_record_type_display()}",
@@ -655,7 +665,35 @@ def _write_event_package(zf, selection, prefix=""):
         filename = package_filename(attachment, selection.excluded_names)
         target = attachment_path(attachment.file.relative_path)
         arcname = prefix + f"{folder}/{filename}"
-        zf.write(target, arcname=arcname)
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with (
+                target.open("rb") as source,
+                zf.open(arcname, "w", force_zip64=True) as destination,
+            ):
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                    size += len(chunk)
+                    destination.write(chunk)
+        except OSError as exc:
+            raise ExportIntegrityError(
+                [
+                    {
+                        "number": attachment.number,
+                        "filename": attachment.file.original_name,
+                    }
+                ]
+            ) from exc
+        if size != attachment.file.size or digest.hexdigest() != attachment.file.sha256:
+            raise ExportIntegrityError(
+                [
+                    {
+                        "number": attachment.number,
+                        "filename": attachment.file.original_name,
+                    }
+                ]
+            )
     return 3 + len(selection.attachments)
 
 

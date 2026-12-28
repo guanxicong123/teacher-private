@@ -82,9 +82,7 @@ class AttachmentRecordBriefSerializer(serializers.ModelSerializer):
     record_type_display = serializers.CharField(
         source="get_record_type_display", read_only=True
     )
-    period_display = serializers.CharField(
-        source="get_period_display", read_only=True
-    )
+    period_display = serializers.CharField(source="get_period_display", read_only=True)
     students = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
 
     class Meta:
@@ -175,7 +173,10 @@ class EventAttachmentSerializer(serializers.ModelSerializer):
         return value
 
     def validate_student(self, value):
-        if value is not None and not self.context["event"].students.filter(pk=value.pk).exists():
+        if (
+            value is not None
+            and not self.context["event"].students.filter(pk=value.pk).exists()
+        ):
             raise serializers.ValidationError("附件指定学生必须是本事件的参与学生。")
         return value
 
@@ -256,9 +257,7 @@ class EventRecordSerializer(serializers.ModelSerializer):
     record_type_display = serializers.CharField(
         source="get_record_type_display", read_only=True
     )
-    period_display = serializers.CharField(
-        source="get_period_display", read_only=True
-    )
+    period_display = serializers.CharField(source="get_period_display", read_only=True)
     students = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Student.objects.all(), required=False
     )
@@ -341,7 +340,9 @@ class EventRecordSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"notification": "关联通知必须属于本事件。"}
                 )
-            if "students" not in attrs and (instance is None or attrs.get("notification") is not None):
+            if "students" not in attrs and (
+                instance is None or attrs.get("notification") is not None
+            ):
                 attrs["students"] = [notification.student]
                 if not event.students.filter(pk=notification.student.pk).exists():
                     raise serializers.ValidationError(
@@ -390,7 +391,9 @@ class EventWriteSerializer(serializers.ModelSerializer):
             list(instance.students.all()) if instance is not None else None,
         )
         if not students:
-            raise serializers.ValidationError({"student_ids": ["请至少选择一名参与学生。"]})
+            raise serializers.ValidationError(
+                {"student_ids": ["请至少选择一名参与学生。"]}
+            )
         for student in students:
             if student.classroom_id != classroom.id:
                 raise serializers.ValidationError(
@@ -410,9 +413,18 @@ class EventWriteSerializer(serializers.ModelSerializer):
                 has_records = EventRecord.objects.filter(
                     event=instance, students__id__in=removed
                 ).exists()
-                if has_notifications or has_todos or has_records:
+                if (
+                    has_notifications
+                    or has_todos
+                    or has_records
+                    or instance.attachments.filter(student_id__in=removed).exists()
+                ):
                     raise serializers.ValidationError(
-                        {"student_ids": ["该学生已关联通知、待办或处理记录，不能从参与学生中移除。"]}
+                        {
+                            "student_ids": [
+                                "该学生已关联通知、待办或处理记录，不能从参与学生中移除。"
+                            ]
+                        }
                     )
 
         date_unknown = attrs.get(

@@ -285,3 +285,65 @@ def test_class_affairs_original_template_export(school):
 
     assert viewer.get(f"{base}exports/值日表x2/").status_code == 403
     assert admin.get(f"{base}exports/不存在/").status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_seat_transactions_swap_and_allocation_uniqueness(school):
+    client = as_user(school["admin"])
+    base = f"/api/classes/{school['classroom'].pk}/class-affairs/"
+    plan = client.post(base+"seating-plans/", {"name":"回归座位"}, content_type="application/json").json()
+    seats = base+f"seating-plans/{plan['id']}/seats/"
+    first = client.post(seats, {"row":"5","column":"C","student":str(school["a1"].pk)}, content_type="application/json").json()
+    assert client.post(seats, {"row":"6","column":"C","student":str(school["a1"].pk)}, content_type="application/json").status_code == 400
+    second = client.post(seats, {"row":"6","column":"C","student":str(school["a2"].pk)}, content_type="application/json").json()
+    swap = client.post(seats+first["id"]+"/swap/", {"row":"6","column":"C","version":1,"target_version":1}, content_type="application/json")
+    assert swap.status_code == 200, swap.content
+    assert Seat.objects.get(pk=first["id"]).student_id == school["a2"].pk
+    assert client.patch(seats+first["id"]+"/", {"note":"已换座","version":2}, content_type="application/json").status_code == 200
+    assert client.delete(seats+first["id"]+"/", {"version":3}, content_type="application/json").status_code == 204
+    payload = {"building":"D","room":"502","bed_label":"1","student":str(school["a1"].pk)}
+    assert client.post(base+"dorm-beds/", payload, content_type="application/json").status_code == 201
+    assert client.post(base+"dorm-beds/", dict(payload, student=str(school["a2"].pk)), content_type="application/json").status_code == 400
+    assert client.post(base+"dorm-beds/", dict(payload, bed_label="2"), content_type="application/json").status_code == 400
+
+
+def test_exports_keep_all_names_and_reject_overflow(school):
+    from apps.classaffairs.exports import export_class_affairs_sheet
+    classroom, a, b = school["classroom"], school["a1"], school["a2"]
+    for student in [a,b]:
+        ClassRole.objects.create(classroom=classroom, category="committee", role_name="班长",student=student)
+    ClassRole.objects.create(classroom=classroom,category="committee",role_name="课室劳动委员",student=a)
+    ClassRole.objects.create(classroom=classroom,category="committee",role_name="公区劳动委员",student=b)
+    for task in ["道路落叶打扫","花坛、下水道垃圾清理"]:
+        duty=DutyAssignment.objects.create(classroom=classroom, weekday=1, area="public_area",task=task)
+        duty.students.add(a if task=="道路落叶打扫" else b)
+    duty=DutyAssignment.objects.create(classroom=classroom,weekday=1,area="classroom",task="课室扫+拖地（1-3组）")
+    duty.students.add(a)
+    wb=load_workbook(export_class_affairs_sheet(classroom,"班干部"))
+    assert a.name in wb.active["B2"].value and b.name in wb.active["B2"].value
+    ws=load_workbook(export_class_affairs_sheet(classroom,"值日表x2")).active
+    assert a.name in ws["C10"].value and b.name in ws["C10"].value
+    ws=load_workbook(export_class_affairs_sheet(classroom,"清洁考勤")).active
+    for offset in [0,15,30]:
+        assert ws[f"C{5+offset}"].value == a.name
+        assert ws[f"B{2+offset}"].value == a.name
+        assert ws[f"J{2+offset}"].value == b.name
+    assert a.name in load_workbook(export_class_affairs_sheet(classroom,"值日表x2")).active["B2"].value
+    assert b.name in load_workbook(export_class_affairs_sheet(classroom,"值日表x2")).active["B2"].value
+    road = DutyAssignment.objects.get(classroom=classroom, task="道路落叶打扫")
+    road.students.add(b)
+    ws = load_workbook(export_class_affairs_sheet(classroom,"清洁考勤")).active
+    for offset in [0,15,30]:
+        assert ws[f"J{5+offset}"].value == a.name
+        assert ws[f"K{5+offset}"].value == b.name
+    for index in range(6): ItemPurchase.objects.create(classroom=classroom,name=f"物品{index}")
+    with pytest.raises(ValueError): export_class_affairs_sheet(classroom,"物品购置")
+
+
+def test_items_overflow_returns_actionable_error(school):
+    classroom = school["classroom"]
+    for index in range(6):
+        ItemPurchase.objects.create(classroom=classroom, name=f"项目{index}")
+    response = as_user(school["admin"]).get(f"/api/classes/{classroom.pk}/class-affairs/exports/物品购置/")
+    assert response.status_code == 400
+    assert "5" in response.json()["message"]

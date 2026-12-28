@@ -30,7 +30,9 @@ class SeatingPlan(ClassAffairBase):
 
 class Seat(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    plan = models.ForeignKey(SeatingPlan, on_delete=models.CASCADE, related_name="seats")
+    plan = models.ForeignKey(
+        SeatingPlan, on_delete=models.CASCADE, related_name="seats"
+    )
     row = models.CharField(max_length=16)
     column = models.CharField(max_length=16)
     student = models.ForeignKey(
@@ -50,7 +52,12 @@ class Seat(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["plan", "row", "column"], name="seat_unique_per_position"
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["plan", "student"],
+                condition=models.Q(student__isnull=False),
+                name="seat_student_once",
+            ),
         ]
 
 
@@ -124,6 +131,17 @@ class DormBed(ClassAffairBase):
 
     class Meta:
         ordering = ["room", "bed_label", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["classroom", "building", "room", "bed_label"],
+                name="dorm_position_once",
+            ),
+            models.UniqueConstraint(
+                fields=["classroom", "student"],
+                condition=models.Q(student__isnull=False),
+                name="dorm_student_once",
+            ),
+        ]
 
 
 class CourseEntry(ClassAffairBase):

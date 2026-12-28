@@ -15,7 +15,7 @@ from apps.events.models import EventAttachment
 from apps.files.models import FileAsset
 from apps.students.models import Student
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture(autouse=True)
@@ -579,3 +579,39 @@ def test_export_integrity_missing_and_corrupt_are_explicit(school, settings):
     )
     assert restored.status_code == 200
     assert len(zip_names(response_bytes(restored))) == 4
+
+
+def test_delete_rollback_keeps_original_and_student_attachment_blocks_removal(school):
+    from django.db import transaction
+    from apps.files.storage import attachment_path
+    admin = as_user(school["admin"])
+    event = make_event(admin, school["classroom"], [school["a1"], school["a2"]])
+    data = upload(admin, school["classroom"], event, "self.png", b"original", student=str(school["a1"].pk)).json()
+    attachment = EventAttachment.objects.get(pk=data["id"])
+    path = attachment_path(attachment.file.relative_path)
+    with pytest.raises(RuntimeError):
+        with transaction.atomic():
+            attachment.delete()
+            raise RuntimeError("rollback")
+    assert path.read_bytes() == b"original"
+    response = admin.patch(f"/api/classes/{school['classroom'].pk}/events/{event['id']}/", {"student_ids": [str(school["a2"].pk)], "version": event["version"]}, content_type="application/json")
+    assert response.status_code == 400
+    EventAttachment.objects.get(pk=data["id"]).delete()
+    assert not path.exists()
+
+
+def test_export_detects_content_changed_after_preflight(school, monkeypatch):
+    from apps.events import exports
+    from apps.events.models import Event
+    from apps.files.storage import attachment_path
+    admin = as_user(school["admin"])
+    event = make_event(admin, school["classroom"], [school["a1"]])
+    data = upload(admin, school["classroom"], event, "record.pdf", b"original").json()
+    attachment = EventAttachment.objects.get(pk=data["id"])
+    validate = exports.validate_attachments
+    def changed(items):
+        validate(items)
+        attachment_path(attachment.file.relative_path).write_bytes(b"modified")
+    monkeypatch.setattr(exports, "validate_attachments", changed)
+    with pytest.raises(exports.ExportIntegrityError):
+        exports.create_event_export(Event.objects.get(pk=event["id"]))

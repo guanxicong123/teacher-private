@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import AdminOnly
 from apps.classes.models import Classroom
-from .exports import export_class_affairs_sheet
+from .exports import TemplateCapacityError, export_class_affairs_sheet
 
 
 class ClassAffairsExportView(APIView):
@@ -21,6 +21,8 @@ class ClassAffairsExportView(APIView):
                 {"message": "班务模板缺失，请先构建模板。"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
+        except TemplateCapacityError as exc:
+            return Response({"message": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError as exc:
             return Response({"message": str(exc)}, status=status.HTTP_404_NOT_FOUND)
         return FileResponse(

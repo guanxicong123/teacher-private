@@ -1,4 +1,4 @@
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.exceptions import APIException, ValidationError
@@ -43,9 +43,7 @@ class ClassAffairViewSet(viewsets.ModelViewSet):
 
     def get_classroom(self):
         if not hasattr(self, "_classroom"):
-            self._classroom = get_object_or_404(
-                Classroom, pk=self.kwargs["class_id"]
-            )
+            self._classroom = get_object_or_404(Classroom, pk=self.kwargs["class_id"])
         return self._classroom
 
     def get_queryset(self):
@@ -55,6 +53,9 @@ class ClassAffairViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), "classroom": self.get_classroom()}
 
     def ensure_writable(self):
+        self._classroom = get_object_or_404(
+            Classroom.objects.select_for_update(), pk=self.kwargs["class_id"]
+        )
         if self.get_classroom().archived:
             raise ClassroomArchived()
 
@@ -65,6 +66,7 @@ class ClassAffairViewSet(viewsets.ModelViewSet):
         if version != instance.version:
             raise ClassAffairConflict()
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         self.ensure_writable()
         serializer = self.get_serializer(data=request.data)
@@ -76,7 +78,7 @@ class ClassAffairViewSet(viewsets.ModelViewSet):
     def partial_update(self, request, *args, **kwargs):
         self.ensure_writable()
         instance = get_object_or_404(
-            self.get_queryset().select_for_update(), pk=kwargs["pk"]
+            self.get_queryset().select_for_update(of=("self",)), pk=kwargs["pk"]
         )
         self.checked_version(instance)
         serializer = self.get_serializer(instance, data=request.data, partial=True)
@@ -88,7 +90,7 @@ class ClassAffairViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         self.ensure_writable()
         instance = get_object_or_404(
-            self.get_queryset().select_for_update(), pk=kwargs["pk"]
+            self.get_queryset().select_for_update(of=("self",)), pk=kwargs["pk"]
         )
         self.checked_version(instance)
         instance.delete()
@@ -129,6 +131,40 @@ class SeatViewSet(ClassAffairViewSet):
     model = Seat
     serializer_class = SeatSerializer
 
+    @transaction.atomic
+    def swap(self, request, *args, **kwargs):
+        self.ensure_writable()
+        source = get_object_or_404(
+            self.get_queryset().select_for_update(of=("self",)), pk=kwargs["pk"]
+        )
+        self.checked_version(source)
+        row, column = (
+            str(request.data.get("row", "")).strip(),
+            str(request.data.get("column", "")).strip(),
+        )
+        if not row or not column or len(row) > 16 or len(column) > 16:
+            raise ValidationError("座位位置无效。")
+        target = self.get_queryset().filter(row=row, column=column).first()
+        if target and target.pk == source.pk:
+            return Response(self.get_serializer(source).data)
+        if (target.version if target else None) != request.data.get("target_version"):
+            raise ClassAffairConflict()
+        occupant, student = (target.student if target else None), source.student
+        source.student = None
+        source.save(update_fields=["student"])
+        if target:
+            target.student = student
+            target.version += 1
+            target.save()
+        else:
+            Seat.objects.create(
+                plan=source.plan, row=row, column=column, student=student
+            )
+        source.student = occupant
+        source.version += 1
+        source.save()
+        return Response(self.get_serializer(source).data)
+
     def get_plan(self):
         if not hasattr(self, "_plan"):
             self._plan = get_object_or_404(
@@ -144,6 +180,7 @@ class SeatViewSet(ClassAffairViewSet):
     def get_serializer_context(self):
         return {**super().get_serializer_context(), "plan": self.get_plan()}
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         self.ensure_writable()
         serializer = self.get_serializer(data=request.data)
@@ -151,10 +188,11 @@ class SeatViewSet(ClassAffairViewSet):
         serializer.save(plan=self.get_plan(), version=1)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+    @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
         self.ensure_writable()
         instance = get_object_or_404(
-            self.get_queryset().select_for_update(), pk=kwargs["pk"]
+            self.get_queryset().select_for_update(of=("self",)), pk=kwargs["pk"]
         )
         self.checked_version(instance)
         serializer = self.get_serializer(instance, data=request.data, partial=True)
@@ -162,10 +200,11 @@ class SeatViewSet(ClassAffairViewSet):
         serializer.save(version=instance.version + 1)
         return Response(serializer.data)
 
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         self.ensure_writable()
         instance = get_object_or_404(
-            self.get_queryset().select_for_update(), pk=kwargs["pk"]
+            self.get_queryset().select_for_update(of=("self",)), pk=kwargs["pk"]
         )
         self.checked_version(instance)
         instance.delete()

@@ -75,7 +75,13 @@ const itemDialog = ref(false);
 const itemSaving = ref(false);
 const itemError = ref("");
 const editingItem = ref<ItemPurchase | null>(null);
-const itemForm = reactive({ name: "", spec: "", quantity: "", purpose: "", remark: "" });
+const itemForm = reactive({
+  name: "",
+  spec: "",
+  quantity: "",
+  purpose: "",
+  remark: "",
+});
 
 const dutyDialog = ref(false);
 const dutySaving = ref(false);
@@ -127,7 +133,9 @@ const courseForm = reactive({
   remark: "",
 });
 
-const canWrite = computed(() => workspace.isAdmin && !workspace.currentClass?.archived);
+const canWrite = computed(
+  () => workspace.isAdmin && !workspace.currentClass?.archived,
+);
 const classId = computed(() => workspace.selectedId || "");
 
 const rolePositionGroups = computed<RolePositionGroup[]>(() => {
@@ -208,13 +216,15 @@ const SEAT_ROWS = [
 ];
 const SEAT_COLUMNS = ["C", "E", "G", "H", "J", "K", "M", "O"];
 const SEAT_CELLS = [
-  "E3", "G13",
-  ...SEAT_ROWS.filter((row) => ["5", "6", "7", "8", "9", "10"].includes(row.value)).flatMap(
-    (row) => SEAT_COLUMNS.map((column) => `${column}${row.value}`),
-  ),
+  "E3",
+  "G13",
+  ...SEAT_ROWS.filter((row) =>
+    ["5", "6", "7", "8", "9", "10"].includes(row.value),
+  ).flatMap((row) => SEAT_COLUMNS.map((column) => `${column}${row.value}`)),
 ];
 const activePlan = computed(
-  () => seatingPlans.value.find((plan) => plan.id === currentPlanId.value) || null,
+  () =>
+    seatingPlans.value.find((plan) => plan.id === currentPlanId.value) || null,
 );
 const seatByPosition = computed(() => {
   const map = new Map<string, Seat>();
@@ -246,7 +256,9 @@ const seatGrid = computed(() =>
     })),
   })),
 );
-const seatMainRows = computed(() => seatGrid.value.filter((row) => row.value !== "13"));
+const seatMainRows = computed(() =>
+  seatGrid.value.filter((row) => row.value !== "13"),
+);
 const podiumSeat = computed(() => seatByPosition.value.get("13::G") || null);
 
 function seatColumnLabel(column: string) {
@@ -270,14 +282,31 @@ function handleSeatRowChange() {
 }
 
 const DORM_BUNK_COLUMNS = [
-  { key: "left", pairs: [["6", "5"], ["4", "3"], ["2", "1"]] },
-  { key: "right", pairs: [["12", "11"], ["10", "9"], ["8", "7"]] },
+  {
+    key: "left",
+    pairs: [
+      ["6", "5"],
+      ["4", "3"],
+      ["2", "1"],
+    ],
+  },
+  {
+    key: "right",
+    pairs: [
+      ["12", "11"],
+      ["10", "9"],
+      ["8", "7"],
+    ],
+  },
 ];
 const dormRooms = computed(() => {
-  const rooms = Array.from(new Set(dormBeds.value.map((bed) => bed.room).filter(Boolean))).sort();
+  const rooms = Array.from(
+    new Set(dormBeds.value.map((bed) => bed.room).filter(Boolean)),
+  ).sort();
   return rooms.map((room) => {
     const beds = dormBeds.value.filter((bed) => bed.room === room);
-    const findBed = (label: string) => beds.find((bed) => bed.bed_label === label) || null;
+    const findBed = (label: string) =>
+      beds.find((bed) => bed.bed_label === label) || null;
     const slots = (label: string) => ({ label, bed: findBed(label) });
     const columns = DORM_BUNK_COLUMNS.map((column) => ({
       key: column.key,
@@ -292,8 +321,12 @@ const dormRooms = computed(() => {
       building: beds[0]?.building || "",
       occupied: beds.length,
       capacity: 12,
-      disciplineLeader: beds.find((bed) => bed.is_discipline_leader)?.student_detail?.name || "",
-      housekeepingLeader: beds.find((bed) => bed.is_housekeeping_leader)?.student_detail?.name || "",
+      disciplineLeader:
+        beds.find((bed) => bed.is_discipline_leader)?.student_detail?.name ||
+        "",
+      housekeepingLeader:
+        beds.find((bed) => bed.is_housekeeping_leader)?.student_detail?.name ||
+        "",
       columns,
     };
   });
@@ -301,12 +334,24 @@ const dormRooms = computed(() => {
 
 function bedPositionLabel(label: string) {
   const number = Number(label);
-  if (Number.isFinite(number)) return `${label}号床（${number % 2 === 0 ? "上" : "下"}）`;
+  if (Number.isFinite(number))
+    return `${label}号床（${number % 2 === 0 ? "上" : "下"}）`;
   return `${label}号床`;
 }
 
 const COURSE_PERIOD_ORDER = [
-  "早读", "1", "2", "3", "4", "5", "6", "7", "8", "晚修1", "晚修2", "晚修3",
+  "早读",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "晚修1",
+  "晚修2",
+  "晚修3",
 ];
 const courseWeekdays = computed(() =>
   weekdayOptions.filter((day) => [1, 2, 3, 4, 5].includes(day.value)),
@@ -316,7 +361,10 @@ const coursePeriods = computed(() => {
   const extras = Array.from(present)
     .filter((period) => !COURSE_PERIOD_ORDER.includes(period))
     .sort((a, b) => a.localeCompare(b, "zh"));
-  return [...COURSE_PERIOD_ORDER.filter((period) => present.has(period)), ...extras];
+  return [
+    ...COURSE_PERIOD_ORDER.filter((period) => present.has(period)),
+    ...extras,
+  ];
 });
 
 function normalizeWeekMode(value: string | undefined | null) {
@@ -333,7 +381,11 @@ const weekInfo = computed(() => {
   if (!year || !month || !day) return null;
   const startTime = Date.UTC(year, month - 1, day);
   const today = calendarToday.value;
-  const todayTime = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const todayTime = Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
   const week = Math.floor((todayTime - startTime) / 86400000 / 7) + 1;
   return {
     week,
@@ -390,23 +442,52 @@ function dutyEntries(
 }
 
 async function loadStudents() {
-  if (!classId.value) return;
-  students.value = await fetchAll<Student>(`classes/${classId.value}/students/`);
+  const requestedClass = classId.value;
+  if (!requestedClass) return;
+  const data = await fetchAll<Student>(
+    "classes/" + requestedClass + "/students/",
+  );
+  if (requestedClass === classId.value) students.value = data;
 }
 
+let loadGeneration = 0;
+let seatGeneration = 0;
+
 async function loadAll() {
+  const generation = ++loadGeneration;
+  const requestedClass = classId.value;
+  roles.value = [];
+  items.value = [];
+  duties.value = [];
+  seatingPlans.value = [];
+  dormBeds.value = [];
+  courses.value = [];
+  students.value = [];
+  seats.value = [];
+  currentPlanId.value = "";
   if (!classId.value || !workspace.currentClass) return;
   loading.value = true;
   loadError.value = "";
   try {
-    const [rolesList, itemsList, dutiesList, plansList, bedsList, coursesList] = await Promise.all([
-      fetchAll<ClassRole>(`classes/${classId.value}/class-affairs/roles/`),
-      fetchAll<ItemPurchase>(`classes/${classId.value}/class-affairs/items/`),
-      fetchAll<DutyAssignment>(`classes/${classId.value}/class-affairs/duties/`),
-      fetchAll<SeatingPlan>(`classes/${classId.value}/class-affairs/seating-plans/`),
-      fetchAll<DormBed>(`classes/${classId.value}/class-affairs/dorm-beds/`),
-      fetchAll<CourseEntry>(`classes/${classId.value}/class-affairs/courses/`),
-    ]);
+    const [rolesList, itemsList, dutiesList, plansList, bedsList, coursesList] =
+      await Promise.all([
+        fetchAll<ClassRole>(`classes/${requestedClass}/class-affairs/roles/`),
+        fetchAll<ItemPurchase>(
+          `classes/${requestedClass}/class-affairs/items/`,
+        ),
+        fetchAll<DutyAssignment>(
+          `classes/${requestedClass}/class-affairs/duties/`,
+        ),
+        fetchAll<SeatingPlan>(
+          `classes/${requestedClass}/class-affairs/seating-plans/`,
+        ),
+        fetchAll<DormBed>(`classes/${requestedClass}/class-affairs/dorm-beds/`),
+        fetchAll<CourseEntry>(
+          `classes/${requestedClass}/class-affairs/courses/`,
+        ),
+      ]);
+    if (generation !== loadGeneration || requestedClass !== classId.value)
+      return;
     roles.value = rolesList;
     items.value = itemsList;
     duties.value = dutiesList;
@@ -418,20 +499,31 @@ async function loadAll() {
     }
     await Promise.all([loadStudents(), loadSeats()]);
   } catch (error) {
-    loadError.value = errorMessage(error);
+    if (generation === loadGeneration) loadError.value = errorMessage(error);
   } finally {
-    loading.value = false;
+    if (generation === loadGeneration) loading.value = false;
   }
 }
 
 async function loadSeats() {
-  if (!classId.value || !currentPlanId.value) {
-    seats.value = [];
-    return;
-  }
-  seats.value = await fetchAll<Seat>(
-    `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/`,
+  const generation = ++seatGeneration;
+  const requestedClass = classId.value;
+  const requestedPlan = currentPlanId.value;
+  seats.value = [];
+  if (!requestedClass || !requestedPlan) return;
+  const data = await fetchAll<Seat>(
+    "classes/" +
+      requestedClass +
+      "/class-affairs/seating-plans/" +
+      requestedPlan +
+      "/seats/",
   );
+  if (
+    generation === seatGeneration &&
+    requestedClass === classId.value &&
+    requestedPlan === currentPlanId.value
+  )
+    seats.value = data;
 }
 
 async function initialize() {
@@ -542,14 +634,18 @@ async function removeRole(group: RolePositionGroup) {
       },
     );
     for (const role of group.roles) {
-      await api.delete(`classes/${classId.value}/class-affairs/roles/${role.id}/`, {
-        data: { version: role.version },
-      });
+      await api.delete(
+        `classes/${classId.value}/class-affairs/roles/${role.id}/`,
+        {
+          data: { version: role.version },
+        },
+      );
     }
     ElMessage.success("已删除");
     await loadAll();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 
@@ -598,13 +694,17 @@ async function removeItem(item: ItemPurchase) {
       cancelButtonText: "取消",
       type: "warning",
     });
-    await api.delete(`classes/${classId.value}/class-affairs/items/${item.id}/`, {
-      data: { version: item.version },
-    });
+    await api.delete(
+      `classes/${classId.value}/class-affairs/items/${item.id}/`,
+      {
+        data: { version: item.version },
+      },
+    );
     ElMessage.success("已删除");
     await loadAll();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 
@@ -659,13 +759,17 @@ async function removeDuty(duty: DutyAssignment) {
       cancelButtonText: "取消",
       type: "warning",
     });
-    await api.delete(`classes/${classId.value}/class-affairs/duties/${duty.id}/`, {
-      data: { version: duty.version },
-    });
+    await api.delete(
+      `classes/${classId.value}/class-affairs/duties/${duty.id}/`,
+      {
+        data: { version: duty.version },
+      },
+    );
     ElMessage.success("已删除");
     await loadAll();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 
@@ -680,7 +784,8 @@ async function createSeatingPlan() {
         confirmButtonText: "创建",
         cancelButtonText: "取消",
         inputPlaceholder: "例如：2026春季座位表",
-        inputValidator: (input) => (input && input.trim() ? true : "请输入座位表名称"),
+        inputValidator: (input) =>
+          input && input.trim() ? true : "请输入座位表名称",
       },
     );
     const { data } = await api.post<SeatingPlan>(
@@ -692,7 +797,8 @@ async function createSeatingPlan() {
     seats.value = [];
     ElMessage.success("座位表已创建");
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 
@@ -761,7 +867,8 @@ async function removeSeat(seat: Seat) {
     ElMessage.success("已删除");
     await loadSeats();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 
@@ -784,7 +891,8 @@ function onSeatDragOver(row: string, column: string, valid = true) {
 }
 
 function onSeatDragLeave(row: string, column: string) {
-  if (dragOverKey.value === seatPositionKey(row, column)) dragOverKey.value = "";
+  if (dragOverKey.value === seatPositionKey(row, column))
+    dragOverKey.value = "";
 }
 
 function onSeatDragEnd() {
@@ -810,62 +918,13 @@ async function onSeatDrop(row: string, column: string) {
   const target = seatByPosition.value.get(seatPositionKey(row, column)) || null;
   const base = `classes/${classId.value}/class-affairs/seating-plans/${currentPlanId.value}/seats/`;
   try {
-    if (!target) {
-      const { data: created } = await api.post<Seat>(base, {
-        row,
-        column,
-        student: source.student,
-        note: source.note,
-      });
-      try {
-        await api.patch(`${base}${source.id}/`, {
-          student: null,
-          version: source.version,
-        });
-      } catch (error) {
-        await api.delete(`${base}${created.id}/`, { data: { version: created.version } });
-        throw error;
-      }
-      ElMessage.success("已移动座位");
-    } else if (target.id === source.id) {
-      return;
-    } else if (!target.student) {
-      await api.patch(`${base}${target.id}/`, {
-        student: source.student,
-        version: target.version,
-      });
-      try {
-        await api.patch(`${base}${source.id}/`, {
-          student: null,
-          version: source.version,
-        });
-      } catch (error) {
-        await api.patch(`${base}${target.id}/`, {
-          student: null,
-          version: target.version + 1,
-        });
-        throw error;
-      }
-      ElMessage.success("已移动座位");
-    } else {
-      await api.patch(`${base}${source.id}/`, {
-        student: target.student,
-        version: source.version,
-      });
-      try {
-        await api.patch(`${base}${target.id}/`, {
-          student: source.student,
-          version: target.version,
-        });
-      } catch (error) {
-        await api.patch(`${base}${source.id}/`, {
-          student: source.student,
-          version: source.version + 1,
-        });
-        throw error;
-      }
-      ElMessage.success("已交换座位");
-    }
+    await api.post(base + source.id + "/swap/", {
+      row,
+      column,
+      version: source.version,
+      target_version: target?.version ?? null,
+    });
+    ElMessage.success(target?.student ? "已交换座位" : "已移动座位");
   } catch (error) {
     ElMessage.error(errorMessage(error));
   } finally {
@@ -936,18 +995,26 @@ async function removeBed(bed: DormBed) {
       "删除床位",
       { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
     );
-    await api.delete(`classes/${classId.value}/class-affairs/dorm-beds/${bed.id}/`, {
-      data: { version: bed.version },
-    });
+    await api.delete(
+      `classes/${classId.value}/class-affairs/dorm-beds/${bed.id}/`,
+      {
+        data: { version: bed.version },
+      },
+    );
     ElMessage.success("已删除");
     await loadAll();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 
 /* Courses */
-function openCourse(course: CourseEntry | null = null, weekday = 1, period = "") {
+function openCourse(
+  course: CourseEntry | null = null,
+  weekday = 1,
+  period = "",
+) {
   editingCourse.value = course;
   courseForm.weekday = course?.weekday || weekday;
   courseForm.period = course?.period || period;
@@ -1008,13 +1075,17 @@ async function removeCourse(course: CourseEntry) {
       "删除课程",
       { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
     );
-    await api.delete(`classes/${classId.value}/class-affairs/courses/${course.id}/`, {
-      data: { version: course.version },
-    });
+    await api.delete(
+      `classes/${classId.value}/class-affairs/courses/${course.id}/`,
+      {
+        data: { version: course.version },
+      },
+    );
     ElMessage.success("已删除");
     await loadAll();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+    if (error !== "cancel" && error !== "close")
+      ElMessage.error(errorMessage(error));
   }
 }
 

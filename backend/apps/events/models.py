@@ -1,6 +1,6 @@
 import uuid
 
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
@@ -243,7 +243,7 @@ def delete_event_attachment_file(sender, instance, **kwargs):
         asset.delete()
     except Exception:
         pass
-    delete_file(relative_path)
+    transaction.on_commit(lambda: delete_file(relative_path))
 
 
 def next_event_number(classroom, day=None):
@@ -256,7 +256,7 @@ def next_event_number(classroom, day=None):
     highest = 0
     for number in numbers:
         try:
-            highest = max(highest, int(number[len(prefix):]))
+            highest = max(highest, int(number[len(prefix) :]))
         except ValueError:
             continue
     return f"{prefix}{highest + 1:03d}"

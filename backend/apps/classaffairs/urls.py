@@ -28,6 +28,10 @@ seat_detail = SeatViewSet.as_view(
 
 urlpatterns = router.urls + [
     path(
+        "seating-plans/<uuid:plan_id>/seats/<uuid:pk>/swap/",
+        SeatViewSet.as_view({"post": "swap"}),
+    ),
+    path(
         "exports/<str:sheet_name>/",
         ClassAffairsExportView.as_view(),
         name="class-affairs-export",

@@ -1009,3 +1009,37 @@ test("workbench: quiet daily overview for admin and read-only role boundary", as
   await expect(page.locator(".wb-card-duty")).toHaveCount(0);
   await expect(page.locator(".wb-card-todos")).toHaveCount(0);
 });
+
+test("class affairs: a delayed previous class response cannot replace current class", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill("admin");
+  await page.getByLabel("密码", { exact: true }).fill("New-Admin-Password-592!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "班级管理" })).toBeVisible();
+  const result = await page.request.get("/api/classes/");
+  const classes = (await result.json()).results;
+  const first = classes.find((item: { archived: boolean }) => !item.archived);
+  const second = classes.find((item: { id: string; archived: boolean }) => !item.archived && item.id !== first.id);
+  expect(second).toBeTruthy();
+  await page.evaluate((id) => localStorage.setItem("teacher.class", id), first.id);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let arrived!: () => void;
+  const waiting = new Promise<void>((resolve) => { arrived = resolve; });
+  await page.route(`**/api/classes/${first.id}/class-affairs/roles/`, async (route) => {
+    const response = await route.fetch();
+    arrived();
+    await gate;
+    await route.fulfill({ response, json: { count: 1, next: null, results: [{ id: "old-role", category: "committee", role_name: "旧班延迟职务", student: null }] } });
+  });
+  await page.goto("/class-affairs");
+  await waiting;
+  await page.locator(".class-switch .el-select").click();
+  await page.getByRole("option", { name: second.name, exact: true }).click();
+  await expect(page.locator(".class-switch")).toContainText(second.name);
+  release();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.getByText("旧班延迟职务", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "班务管理" })).toBeVisible();
+});

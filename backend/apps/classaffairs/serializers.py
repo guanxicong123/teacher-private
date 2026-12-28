@@ -24,7 +24,15 @@ class SeatingPlanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SeatingPlan
-        fields = ["id", "classroom", "name", "seat_count", "version", "created_at", "updated_at"]
+        fields = [
+            "id",
+            "classroom",
+            "name",
+            "seat_count",
+            "version",
+            "created_at",
+            "updated_at",
+        ]
         read_only_fields = ["id", "classroom", "version", "created_at", "updated_at"]
         validators = []
 
@@ -59,16 +67,52 @@ class SeatSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "plan_id", "version", "created_at", "updated_at"]
         validators = []
 
+    def validate(self, attrs):
+        model = self.Meta.model
+        query = model.objects.all()
+        if self.instance:
+            query = query.exclude(pk=self.instance.pk)
+        student = attrs.get("student", self.instance.student if self.instance else None)
+        if model == Seat:
+            query = query.filter(plan=self.context["plan"])
+            position = {
+                key: attrs.get(
+                    key, getattr(self.instance, key, "") if self.instance else ""
+                )
+                for key in ("row", "column")
+            }
+        else:
+            query = query.filter(classroom=self.context["classroom"])
+            position = {
+                key: attrs.get(
+                    key, getattr(self.instance, key, "") if self.instance else ""
+                )
+                for key in ("building", "room", "bed_label")
+            }
+        if query.filter(**position).exists():
+            raise serializers.ValidationError("该座位或床位已存在。")
+        if student and query.filter(student=student).exists():
+            raise serializers.ValidationError(
+                "该学生已有座位或床位，请先调整已有安排。"
+            )
+        return attrs
+
     def validate_student(self, value):
         classroom = self.context.get("classroom")
-        if value is not None and classroom is not None and value.classroom_id != classroom.id:
+        if (
+            value is not None
+            and classroom is not None
+            and value.classroom_id != classroom.id
+        ):
             raise serializers.ValidationError("座位学生必须来自当前班级。")
         return value
 
 
 class ClassRoleSerializer(serializers.ModelSerializer):
     classroom = serializers.UUIDField(source="classroom_id", read_only=True)
-    category_display = serializers.CharField(source="get_category_display", read_only=True)
+    category_display = serializers.CharField(
+        source="get_category_display", read_only=True
+    )
     student_detail = StudentBrief(source="student", read_only=True)
 
     class Meta:
@@ -92,7 +136,11 @@ class ClassRoleSerializer(serializers.ModelSerializer):
 
     def validate_student(self, value):
         classroom = self.context.get("classroom")
-        if value is not None and classroom is not None and value.classroom_id != classroom.id:
+        if (
+            value is not None
+            and classroom is not None
+            and value.classroom_id != classroom.id
+        ):
             raise serializers.ValidationError("班干部学生必须来自当前班级。")
         return value
 
@@ -155,6 +203,7 @@ class DutyAssignmentSerializer(serializers.ModelSerializer):
 
 
 class DormBedSerializer(serializers.ModelSerializer):
+    validate = SeatSerializer.validate
     classroom = serializers.UUIDField(source="classroom_id", read_only=True)
     student_detail = StudentBrief(source="student", read_only=True)
 
@@ -181,7 +230,11 @@ class DormBedSerializer(serializers.ModelSerializer):
 
     def validate_student(self, value):
         classroom = self.context.get("classroom")
-        if value is not None and classroom is not None and value.classroom_id != classroom.id:
+        if (
+            value is not None
+            and classroom is not None
+            and value.classroom_id != classroom.id
+        ):
             raise serializers.ValidationError("宿舍学生必须来自当前班级。")
         return value
 

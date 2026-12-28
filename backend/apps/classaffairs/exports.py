@@ -3,7 +3,14 @@ from io import BytesIO
 from django.conf import settings
 from openpyxl import load_workbook
 
-from .models import ClassRole, CourseEntry, DormBed, DutyAssignment, ItemPurchase, SeatingPlan
+from .models import (
+    ClassRole,
+    CourseEntry,
+    DormBed,
+    DutyAssignment,
+    ItemPurchase,
+    SeatingPlan,
+)
 
 
 TEMPLATE_PATH = settings.BASE_DIR / "templates" / "builtin" / "班务合集_模板.xlsx"
@@ -41,13 +48,56 @@ CADRE_CELLS = {
 }
 
 SEAT_CELLS = [
-    "E3", "G13",
-    "C5", "E5", "G5", "H5", "J5", "K5", "M5", "O5",
-    "C6", "E6", "G6", "H6", "J6", "K6", "M6", "O6",
-    "C7", "E7", "G7", "H7", "J7", "K7", "M7", "O7",
-    "C8", "E8", "G8", "H8", "J8", "K8", "M8", "O8",
-    "C9", "E9", "G9", "H9", "J9", "K9", "M9", "O9",
-    "C10", "E10", "G10", "H10", "J10", "K10", "M10", "O10",
+    "E3",
+    "G13",
+    "C5",
+    "E5",
+    "G5",
+    "H5",
+    "J5",
+    "K5",
+    "M5",
+    "O5",
+    "C6",
+    "E6",
+    "G6",
+    "H6",
+    "J6",
+    "K6",
+    "M6",
+    "O6",
+    "C7",
+    "E7",
+    "G7",
+    "H7",
+    "J7",
+    "K7",
+    "M7",
+    "O7",
+    "C8",
+    "E8",
+    "G8",
+    "H8",
+    "J8",
+    "K8",
+    "M8",
+    "O8",
+    "C9",
+    "E9",
+    "G9",
+    "H9",
+    "J9",
+    "K9",
+    "M9",
+    "O9",
+    "C10",
+    "E10",
+    "G10",
+    "H10",
+    "J10",
+    "K10",
+    "M10",
+    "O10",
 ]
 
 COURSE_PERIOD_ROWS = {
@@ -86,7 +136,9 @@ CLEAN_BLOCKS = [1, 16, 31]
 CLEAN_CLASSROOM_COLUMNS = {
     "黑板": "B",
     "扫地": "C",
+    "课室扫+拖地（1-3组）": "C",
     "拖地": "D",
+    "课室扫+拖地（4-6组）": "D",
     "走廊": "E",
     "阳台走廊": "F",
     "倒垃圾": "G",
@@ -98,27 +150,29 @@ CLEAN_PUBLIC_COLUMNS = {
 }
 
 
+class TemplateCapacityError(ValueError):
+    pass
+
+
 def _student_name(assignment):
-    return "、".join(
-        student.name for student in assignment.students.all()
-    )
+    return "、".join(student.name for student in assignment.students.all())
 
 
 def fill_duty_sheet(ws, classroom):
     labor = ClassRole.objects.filter(
         classroom=classroom, role_name__icontains="劳动委员"
-    ).first()
-    if labor and labor.student:
-        ws["B2"] = labor.student.name
-    for assignment in DutyAssignment.objects.filter(classroom=classroom).prefetch_related(
-        "students"
-    ):
+    ).select_related("student")
+    ws["B2"] = "、".join(role.student.name for role in labor if role.student) or None
+    for assignment in DutyAssignment.objects.filter(
+        classroom=classroom
+    ).prefetch_related("students"):
         column = WEEKDAY_COLUMNS.get(assignment.weekday)
         if not column:
             continue
         name = _student_name(assignment)
         if assignment.area == DutyAssignment.Area.PUBLIC_AREA:
-            ws[f"{column}10"] = name
+            existing = ws[f"{column}10"].value or ""
+            ws[f"{column}10"] = "、".join(filter(None, [existing, name]))
             continue
         row = DUTY_TASK_ROWS.get(assignment.task)
         if row and name:
@@ -129,11 +183,14 @@ def fill_cadre_sheet(ws, classroom):
     for role in ClassRole.objects.filter(classroom=classroom):
         cell = CADRE_CELLS.get(role.role_name)
         if cell and role.student:
-            ws[cell] = role.student.name
+            previous = ws[cell].value or ""
+            ws[cell] = "、".join(filter(None, [previous, role.student.name]))
 
 
 def fill_items_sheet(ws, classroom):
-    items = list(ItemPurchase.objects.filter(classroom=classroom))[:5]
+    items = list(ItemPurchase.objects.filter(classroom=classroom))
+    if len(items) > 5:
+        raise TemplateCapacityError("原版物品模板仅容纳 5 项，请分批整理后导出。")
     for index, item in enumerate(items, start=3):
         ws[f"B{index}"] = item.name
         ws[f"C{index}"] = item.spec
@@ -181,16 +238,32 @@ def fill_course_sheet(ws, classroom):
 
 
 def fill_dorm_sheet(ws, classroom, room):
-    for bed in DormBed.objects.filter(classroom=classroom, room=room).select_related("student"):
+    for bed in DormBed.objects.filter(classroom=classroom, room=room).select_related(
+        "student"
+    ):
         cell = DORM_BED_CELLS.get(bed.bed_label)
         if cell and bed.student:
             ws[cell] = bed.student.name
 
 
 def fill_clean_attendance_sheet(ws, classroom):
-    for assignment in DutyAssignment.objects.filter(classroom=classroom).prefetch_related(
-        "students"
-    ):
+    labor = list(
+        ClassRole.objects.filter(
+            classroom=classroom, role_name__icontains="劳动委员"
+        ).select_related("student")
+    )
+    for column, zone in [("B", "课室"), ("J", "公区")]:
+        names = "、".join(
+            role.student.name
+            for role in labor
+            if role.student and zone in (role.note + role.role_name)
+        )
+        for block in CLEAN_BLOCKS:
+            ws[f"{column}{block + 1}"] = names or None
+    road_counts = {}
+    for assignment in DutyAssignment.objects.filter(
+        classroom=classroom
+    ).prefetch_related("students").order_by("weekday", "area", "order", "task", "id"):
         offset = CLEAN_WEEKDAY_OFFSETS.get(assignment.weekday)
         if not offset:
             continue
@@ -198,6 +271,14 @@ def fill_clean_attendance_sheet(ws, classroom):
         if not name:
             continue
         if assignment.area == DutyAssignment.Area.PUBLIC_AREA:
+            if assignment.task == "道路落叶打扫":
+                for student in assignment.students.all():
+                    column = "J" if road_counts.get(offset, 0) == 0 else "K"
+                    road_counts[offset] = road_counts.get(offset, 0) + 1
+                    for block in CLEAN_BLOCKS:
+                        cell = ws[f"{column}{block + offset}"]
+                        cell.value = "、".join(filter(None, [cell.value, student.name]))
+                continue
             column = CLEAN_PUBLIC_COLUMNS.get(assignment.task)
             if not column:
                 continue
@@ -206,7 +287,8 @@ def fill_clean_attendance_sheet(ws, classroom):
             if not column:
                 continue
         for block in CLEAN_BLOCKS:
-            ws[f"{column}{block + offset}"] = name
+            cell = ws[f"{column}{block + offset}"]
+            cell.value = "、".join(filter(None, [cell.value, name]))
 
 
 def export_class_affairs_sheet(classroom, sheet_name):
