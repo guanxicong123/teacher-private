@@ -7,6 +7,7 @@ import {
   type ClassRole,
   type CourseEntry,
   type DormBed,
+  type DormRoom,
   type DutyAssignment,
   type ItemPurchase,
   type Seat,
@@ -28,6 +29,7 @@ const duties = ref<DutyAssignment[]>([]);
 const seatingPlans = ref<SeatingPlan[]>([]);
 const currentPlanId = ref("");
 const seats = ref<Seat[]>([]);
+const rooms = ref<DormRoom[]>([]);
 const dormBeds = ref<DormBed[]>([]);
 const courses = ref<CourseEntry[]>([]);
 const calendarToday = ref(new Date());
@@ -107,16 +109,19 @@ const bedDialog = ref(false);
 const bedSaving = ref(false);
 const bedError = ref("");
 const editingBed = ref<DormBed | null>(null);
-const bedForm = reactive({
-  building: "D",
-  room: "",
-  bed_label: "",
-  upper: false,
-  student: "",
-  duty_group: "",
-  is_discipline_leader: false,
-  is_housekeeping_leader: false,
+const bedForm = reactive({ room: "", bed_label: "", student: "" });
+const roomDialog = ref(false);
+const roomSaving = ref(false);
+const roomError = ref("");
+const editingRoom = ref<DormRoom | null>(null);
+const roomForm = reactive({
+  room: "", leader: "", housekeeping_leader: "", duty_groups: "",
+  duty_a: [] as string[], duty_b: [] as string[], cleaning: [] as string[],
 });
+const dutyColumns = ["周一", "周二", "周三", "周四", "周五", "请假替补"];
+const cleaningColumns = ["室内及走廊地面", "阳台、洗手台和墙面", "厕所及墙面", "走廊扶手和瓷砖", "玻璃窗和花槽", "舍长监督"];
+const dutyRows = [{ key: "duty_a", label: "A 组" }, { key: "duty_b", label: "B 组" }] as const;
+const leaderFields = [{ key: "leader", label: "宿舍舍长" }, { key: "housekeeping_leader", label: "内务舍长" }] as const;
 
 const courseDialog = ref(false);
 const courseSaving = ref(false);
@@ -300,10 +305,8 @@ const DORM_BUNK_COLUMNS = [
   },
 ];
 const dormRooms = computed(() => {
-  const rooms = Array.from(
-    new Set(dormBeds.value.map((bed) => bed.room).filter(Boolean)),
-  ).sort();
-  return rooms.map((room) => {
+  return rooms.value.map((item) => {
+    const room = item.room;
     const beds = dormBeds.value.filter((bed) => bed.room === room);
     const findBed = (label: string) =>
       beds.find((bed) => bed.bed_label === label) || null;
@@ -317,19 +320,22 @@ const dormRooms = computed(() => {
       })),
     }));
     return {
-      room,
-      building: beds[0]?.building || "",
-      occupied: beds.length,
+      ...item,
+      occupied: beds.filter((bed) => bed.student).length,
       capacity: 12,
-      disciplineLeader:
-        beds.find((bed) => bed.is_discipline_leader)?.student_detail?.name ||
-        "",
-      housekeepingLeader:
-        beds.find((bed) => bed.is_housekeeping_leader)?.student_detail?.name ||
-        "",
+      residents: beds.flatMap((bed) => bed.student_detail ? [bed.student_detail] : []),
       columns,
     };
   });
+});
+
+const occupiedCount = computed(() => dormBeds.value.filter((bed) => bed.student).length);
+const roomResidents = computed(() =>
+  dormRooms.value.find((item) => item.id === editingRoom.value?.id)?.residents || [],
+);
+const availableStudents = computed(() => {
+  const taken = new Set(dormBeds.value.filter((bed) => bed.id !== editingBed.value?.id).map((bed) => bed.student));
+  return students.value.filter((student) => !taken.has(student.id));
 });
 
 function bedPositionLabel(label: string) {
@@ -365,6 +371,23 @@ const coursePeriods = computed(() => {
     ...COURSE_PERIOD_ORDER.filter((period) => present.has(period)),
     ...extras,
   ];
+});
+
+function courseTime(entry: CourseEntry) {
+  return [entry.start_time, entry.end_time].filter(Boolean).join("-");
+}
+
+const periodTimes = computed(() => {
+  const times = new Map<string, Set<string>>();
+  for (const entry of courses.value) {
+    if (!courseWeekdays.value.some((day) => day.value === entry.weekday)) continue;
+    const row = times.get(entry.period) ?? new Set<string>();
+    row.add(courseTime(entry));
+    times.set(entry.period, row);
+  }
+  return Object.fromEntries(Array.from(times, ([period, row]) => [
+    period, { labels: [...row].filter(Boolean).sort(), mixed: row.size > 1 },
+  ]));
 });
 
 function normalizeWeekMode(value: string | undefined | null) {
@@ -460,6 +483,7 @@ async function loadAll() {
   items.value = [];
   duties.value = [];
   seatingPlans.value = [];
+  rooms.value = [];
   dormBeds.value = [];
   courses.value = [];
   students.value = [];
@@ -469,7 +493,7 @@ async function loadAll() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [rolesList, itemsList, dutiesList, plansList, bedsList, coursesList] =
+    const [rolesList, itemsList, dutiesList, plansList, roomList, bedsList, coursesList] =
       await Promise.all([
         fetchAll<ClassRole>(`classes/${requestedClass}/class-affairs/roles/`),
         fetchAll<ItemPurchase>(
@@ -481,6 +505,7 @@ async function loadAll() {
         fetchAll<SeatingPlan>(
           `classes/${requestedClass}/class-affairs/seating-plans/`,
         ),
+        fetchAll<DormRoom>(`classes/${requestedClass}/class-affairs/dorm-rooms/`),
         fetchAll<DormBed>(`classes/${requestedClass}/class-affairs/dorm-beds/`),
         fetchAll<CourseEntry>(
           `classes/${requestedClass}/class-affairs/courses/`,
@@ -492,6 +517,7 @@ async function loadAll() {
     items.value = itemsList;
     duties.value = dutiesList;
     seatingPlans.value = plansList;
+    rooms.value = roomList;
     dormBeds.value = bedsList;
     courses.value = coursesList;
     if (!seatingPlans.value.some((plan) => plan.id === currentPlanId.value)) {
@@ -539,6 +565,8 @@ async function initialize() {
 watch(
   () => workspace.selectedId,
   () => {
+    roomDialog.value = false;
+    bedDialog.value = false;
     if (initialized.value) void loadAll();
   },
 );
@@ -932,80 +960,94 @@ async function onSeatDrop(row: string, column: string) {
   }
 }
 
-/* Dorm beds */
-function openBed(bed: DormBed | null = null, room = "", label = "") {
+/* Dorm rooms and assignments */
+function openRoom(room: DormRoom | null = null) {
+  editingRoom.value = room;
+  roomForm.room = room?.room || "";
+  roomForm.leader = room?.leader || "";
+  roomForm.housekeeping_leader = room?.housekeeping_leader || "";
+  roomForm.duty_groups = room?.duty_groups || "";
+  for (const key of ["duty_a", "duty_b", "cleaning"] as const) {
+    roomForm[key] = Array.from({ length: 6 }, (_, index) => room?.[key][index] || "");
+  }
+  roomError.value = "";
+  roomDialog.value = true;
+}
+
+async function saveRoom() {
+  if (!canWrite.value || roomSaving.value) return;
+  const room = roomForm.room.trim().toUpperCase();
+  if (!room) {
+    roomError.value = "请填写宿舍号。";
+    return;
+  }
+  roomSaving.value = true;
+  roomError.value = "";
+  try {
+    const base = `classes/${classId.value}/class-affairs/dorm-rooms/`;
+    if (editingRoom.value) {
+      await api.patch(`${base}${editingRoom.value.id}/`, {
+        ...roomForm, room, leader: roomForm.leader || null,
+        housekeeping_leader: roomForm.housekeeping_leader || null,
+        version: editingRoom.value.version,
+      });
+    } else {
+      await api.post(base, { room });
+    }
+    roomDialog.value = false;
+    ElMessage.success("宿舍已保存");
+    await loadAll();
+  } catch (error) {
+    roomError.value = errorMessage(error);
+  } finally {
+    roomSaving.value = false;
+  }
+}
+
+async function removeRoom(room: DormRoom) {
+  if (!canWrite.value) return;
+  try {
+    await ElMessageBox.confirm(`确认删除空宿舍 ${room.room} 及其值日和大扫除安排？`, "删除宿舍", { type: "warning" });
+    await api.delete(`classes/${classId.value}/class-affairs/dorm-rooms/${room.id}/`, {
+      data: { version: room.version },
+    });
+    await loadAll();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(errorMessage(error));
+  }
+}
+
+function openBed(bed: DormBed | null, room: string, label: string) {
   editingBed.value = bed;
-  bedForm.building = bed?.building || "D";
-  bedForm.room = bed?.room || room;
-  bedForm.bed_label = bed?.bed_label || label;
-  bedForm.upper = bed?.upper ?? false;
-  bedForm.student = bed?.student || "";
-  bedForm.duty_group = bed?.duty_group || "";
-  bedForm.is_discipline_leader = bed?.is_discipline_leader || false;
-  bedForm.is_housekeeping_leader = bed?.is_housekeeping_leader || false;
+  Object.assign(bedForm, { room, bed_label: label, student: bed?.student || "" });
   bedError.value = "";
   bedDialog.value = true;
 }
 
 async function saveBed() {
-  if (!canWrite.value) return;
-  const room = bedForm.room.trim();
-  const bedLabel = bedForm.bed_label.trim();
-  if (!room || !bedLabel) {
-    bedError.value = "请填写宿舍号和床号。";
+  if (!canWrite.value || bedSaving.value) return;
+  const bed = editingBed.value;
+  const student = bedForm.student || null;
+  if (student === (bed?.student || null)) {
+    bedDialog.value = false;
     return;
   }
   bedSaving.value = true;
   bedError.value = "";
   try {
     const base = `classes/${classId.value}/class-affairs/dorm-beds/`;
-    const payload = {
-      building: bedForm.building,
-      room,
-      bed_label: bedLabel,
-      upper: bedForm.upper,
-      student: bedForm.student || null,
-      duty_group: bedForm.duty_group,
-      is_discipline_leader: bedForm.is_discipline_leader,
-      is_housekeeping_leader: bedForm.is_housekeeping_leader,
-    };
-    if (editingBed.value) {
-      await api.patch(`${base}${editingBed.value.id}/`, {
-        ...payload,
-        version: editingBed.value.version,
-      });
+    if (bed) {
+      await api.patch(`${base}${bed.id}/`, { student, version: bed.version });
     } else {
-      await api.post(base, payload);
+      await api.post(base, { room: bedForm.room, bed_label: bedForm.bed_label, student });
     }
     bedDialog.value = false;
-    ElMessage.success("宿舍床位已保存");
+    ElMessage.success(student ? "床位分配已保存" : "已清空床位");
     await loadAll();
   } catch (error) {
     bedError.value = errorMessage(error);
   } finally {
     bedSaving.value = false;
-  }
-}
-
-async function removeBed(bed: DormBed) {
-  if (!canWrite.value) return;
-  try {
-    await ElMessageBox.confirm(
-      `确认删除${bed.room} ${bed.bed_label}号床位？`,
-      "删除床位",
-      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
-    );
-    await api.delete(
-      `classes/${classId.value}/class-affairs/dorm-beds/${bed.id}/`,
-      {
-        data: { version: bed.version },
-      },
-    );
-    ElMessage.success("已删除");
-    await loadAll();
-  } catch (error) {
-    if (error !== "cancel" && error !== "close")
-      ElMessage.error(errorMessage(error));
   }
 }
 
@@ -1142,7 +1184,7 @@ function exportSheet(sheet: string) {
         <span class="summary-hint">{{ activePlan?.name || "尚未创建座位表" }}</span>
       </button>
       <button class="summary-card" type="button" @click="activeTab = 'dorms'">
-        <span class="summary-num">{{ dormBeds.length }}</span>
+        <span class="summary-num">{{ occupiedCount }}</span>
         <span class="summary-label">宿舍床位</span>
         <span class="summary-hint">{{ dormRooms.length }} 个房间</span>
       </button>
@@ -1426,14 +1468,6 @@ function exportSheet(sheet: string) {
                     <span v-else-if="row.value === '3' && cell.column === 'C'" class="seat-feature">空调</span>
                   </td>
                 </tr>
-                <tr class="seat-door-tr">
-                  <td colspan="9">
-                    <div class="seat-door-strip bottom">
-                      <span class="seat-door-side">阳台前门</span>
-                      <span class="seat-door-main">前门</span>
-                    </div>
-                  </td>
-                </tr>
                 <tr class="seat-podium-row">
                   <th class="seat-axis">讲台旁</th>
                   <td class="seat-cell seat-gap"></td>
@@ -1490,39 +1524,48 @@ function exportSheet(sheet: string) {
                   <td class="seat-cell seat-gap"></td>
                   <td class="seat-cell seat-gap"></td>
                 </tr>
+                <tr class="seat-door-tr">
+                  <td colspan="9">
+                    <div class="seat-door-strip bottom">
+                      <span class="seat-door-side">阳台前门</span>
+                      <span class="seat-door-main">前门</span>
+                    </div>
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
         </template>
       </el-tab-pane>
 
-      <el-tab-pane :label="`宿舍床位（${dormBeds.length}）`" name="dorms">
+      <el-tab-pane :label="`宿舍床位（${occupiedCount}）`" name="dorms">
         <div class="section-head">
-          <span>按宿舍与床号查看上下铺住宿安排</span>
-          <div class="inline-actions">
-            <el-button :disabled="!dormRooms.length" @click="exportSheet('D502宿舍')">导出 D502</el-button>
-            <el-button :disabled="!dormRooms.length" @click="exportSheet('D507')">导出 D507</el-button>
-            <el-button type="primary" :disabled="!canWrite" @click="openBed()">新增床位</el-button>
-          </div>
+          <span>点击床位分配或更换学生，清空选择即可退宿。</span>
+          <el-button type="primary" :disabled="!canWrite" @click="openRoom()">新增宿舍</el-button>
         </div>
-        <el-empty v-if="!dormRooms.length" description="暂无宿舍床位" />
+        <el-empty v-if="!dormRooms.length" description="暂无宿舍" />
         <div v-else class="dorm-rooms">
-          <p class="duty-hint">双击床位可编辑；鼠标悬停显示右上角删除图标；点击空床可添加床位。</p>
-          <section v-for="room in dormRooms" :key="room.room" class="dorm-room">
+          <section v-for="room in dormRooms" :key="room.id" class="dorm-room">
             <div class="dorm-board">
               <div class="dorm-board-head">
                 <div class="dorm-board-title">
-                  <p class="dorm-board-eyebrow">宿舍床位值日安排表</p>
                   <h3>
                     <span class="dorm-room-badge">{{ room.room }}</span>
-                    <span class="dorm-board-meta">{{ room.building }}座 · {{ workspace.currentClass?.name }}</span>
+                    <span class="dorm-board-meta">{{ workspace.currentClass?.name }}</span>
+                    <span class="dorm-occupancy">{{ room.occupied }} 人 / {{ room.capacity }} 床</span>
                   </h3>
                 </div>
-                <span class="dorm-occupancy">{{ room.occupied }} 人 / {{ room.capacity }} 床</span>
+                <div class="inline-actions">
+                  <el-button v-if="canWrite && !room.occupied" type="danger" text @click="removeRoom(room)">删除宿舍</el-button>
+                  <el-button @click="exportSheet(room.room + '宿舍')">导出 {{ room.room }}</el-button>
+                  <el-button v-if="canWrite" type="primary" plain @click="openRoom(room)">编辑宿舍安排</el-button>
+                </div>
               </div>
               <div class="dorm-leaders">
-                <span>纪律舍长：{{ room.disciplineLeader || "待指定" }}</span>
-                <span>内务舍长：{{ room.housekeepingLeader || "待指定" }}</span>
+                <span v-for="field in leaderFields" :key="field.key">
+                  {{ field.label }}：{{ room.residents.find((person) => person.id === room[field.key])?.name || "待指定" }}
+                </span>
+                <span>值日组：{{ room.duty_groups || "待安排" }}</span>
               </div>
               <div class="dorm-bunk-layout">
                 <div v-for="column in room.columns" :key="column.key" class="dorm-bunk-column">
@@ -1531,51 +1574,44 @@ function exportSheet(sheet: string) {
                       v-for="slot in [bunk.upper, bunk.lower]"
                       :key="slot.label"
                       class="dorm-bunk-row"
-                      :class="{ 'dorm-bunk-upper': slot === bunk.upper, 'dorm-bunk-empty': !slot.bed }"
+                      :class="{ 'dorm-bunk-upper': slot === bunk.upper, 'dorm-bunk-empty': !slot.bed?.student }"
                     >
                       <div class="dorm-bed-label">{{ bedPositionLabel(slot.label) }}</div>
                       <div class="dorm-bed-slot">
-                        <div
-                          v-if="slot.bed"
-                          class="bed-card"
-                          :tabindex="canWrite ? 0 : -1"
-                          :title="canWrite ? '双击编辑；悬停显示删除' : ''"
-                          @dblclick="canWrite && slot.bed && openBed(slot.bed)"
-                          @keydown.enter="canWrite && slot.bed && openBed(slot.bed)"
+                        <button
+                          type="button"
+                          :class="slot.bed?.student ? 'bed-card' : 'bed-empty'"
+                          :disabled="!canWrite"
+                          :aria-label="room.room + ' ' + bedPositionLabel(slot.label) + ' ' + (slot.bed?.student_detail?.name || '空床')"
+                          @click="openBed(slot.bed, room.room, slot.label)"
                         >
-                          <button
-                            v-if="canWrite"
-                            type="button"
-                            class="icon-delete bed-delete"
-                            title="删除"
-                            aria-label="删除"
-                            @click.stop="slot.bed && removeBed(slot.bed)"
-                            @dblclick.stop
-                          >
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" />
-                            </svg>
-                          </button>
-                          <span class="bed-person" :class="{ unassigned: !slot.bed.student_detail }">{{ slot.bed.student_detail?.name || "待指定" }}</span>
-                          <span v-if="slot.bed.duty_group" class="bed-duty">值日 {{ slot.bed.duty_group }}</span>
-                        </div>
-                        <template v-else>
-                          <button
-                            v-if="canWrite"
-                            type="button"
-                            class="bed-empty"
-                            @click="openBed(null, room.room, slot.label)"
-                          >
-                            <span class="bed-empty-hint">＋ 添加</span>
-                          </button>
-                          <span v-else class="bed-empty-readonly">空</span>
-                        </template>
+                          <span v-if="slot.bed?.student_detail" class="bed-person">{{ slot.bed.student_detail.name }}</span>
+                          <span v-else>{{ canWrite ? '＋ 选择学生' : '空床' }}</span>
+                        </button>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
               <div class="dorm-door">门口</div>
+              <h4 class="schedule-heading">日常值日安排</h4>
+              <div class="schedule-scroll">
+                <table class="room-schedule" :aria-label="room.room + '值日安排'">
+                  <thead><tr><th>值日组</th><th v-for="day in dutyColumns" :key="day">{{ day }}</th></tr></thead>
+                  <tbody>
+                    <tr v-for="row in dutyRows" :key="row.key">
+                      <th scope="row">{{ row.label }}</th>
+                      <td v-for="(_, index) in dutyColumns" :key="index">{{ room[row.key][index] || '—' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <h4 class="schedule-heading">大扫除安排</h4>
+              <dl class="cleaning-grid">
+                <div v-for="(task, index) in cleaningColumns" :key="task">
+                  <dt>{{ task }}</dt><dd>{{ room.cleaning[index] || '待安排' }}</dd>
+                </div>
+              </dl>
             </div>
           </section>
         </div>
@@ -1609,13 +1645,17 @@ function exportSheet(sheet: string) {
             <table class="course-matrix" aria-label="课程表">
               <thead>
                 <tr>
-                  <th class="course-period">节次</th>
+                  <th class="course-period">上课时间</th>
                   <th v-for="day in courseWeekdays" :key="day.value">{{ day.label }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="period in coursePeriods" :key="period">
-                  <th class="course-period">{{ period }}</th>
+                  <th scope="row" class="course-period">
+                    <span>{{ period }}</span>
+                    <span v-for="time in periodTimes[period]?.labels" :key="time" class="period-time">{{ time }}</span>
+                    <span v-if="!periodTimes[period]?.labels.length" class="period-time">时间待定</span>
+                  </th>
                   <td v-for="day in courseWeekdays" :key="day.value">
                     <template v-if="courseEntries(day.value, period).length">
                       <div
@@ -1645,7 +1685,7 @@ function exportSheet(sheet: string) {
                           {{ entry.subject || "—" }}
                           <span v-if="normalizeWeekMode(entry.week_mode)" class="course-week-tag">{{ normalizeWeekMode(entry.week_mode) === "单" ? "单周" : "双周" }}</span>
                         </div>
-                        <div v-if="entry.start_time || entry.end_time" class="course-meta">{{ [entry.start_time, entry.end_time].filter(Boolean).join("-") }}</div>
+                        <div v-if="periodTimes[period]?.mixed" class="course-meta">{{ courseTime(entry) || "时间待定" }}</div>
                         <div v-if="entry.teacher" class="course-meta">{{ entry.teacher }}</div>
                         <div v-if="!isCourseActive(entry)" class="course-off-note">本周不上</div>
                         <div v-if="entry.remark" class="course-meta">{{ entry.remark }}</div>
@@ -1727,29 +1767,69 @@ function exportSheet(sheet: string) {
       <template #footer><el-button :disabled="seatSaving" @click="seatDialog = false">取消</el-button><el-button type="primary" :loading="seatSaving" @click="saveSeat">保存</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="bedDialog" :title="editingBed ? '编辑床位' : '新增床位'" width="560px">
+    <el-dialog v-model="roomDialog" :title="editingRoom ? '编辑宿舍安排' : '新增宿舍'" :width="editingRoom ? 'min(820px, 95vw)' : 'min(420px, 95vw)'" top="6vh">
+      <el-alert v-if="roomError" :title="roomError" type="error" :closable="false" show-icon class="dialog-error" />
+      <el-form label-position="top" @submit.prevent="saveRoom">
+        <el-form-item label="宿舍号">
+          <el-input id="room-number" v-model="roomForm.room" maxlength="40" placeholder="例如 D507" />
+        </el-form-item>
+        <p v-if="!editingRoom">创建后将显示 12 个固定床位，点击床位即可选择学生。</p>
+        <template v-else>
+          <div class="form-row-2">
+            <el-form-item v-for="field in leaderFields" :key="field.key" :label="field.label">
+              <el-select v-model="roomForm[field.key]" clearable filterable :disabled="!roomResidents.length" :placeholder="roomResidents.length ? '选择本宿舍学生' : '请先分配床位'">
+                <el-option v-for="person in roomResidents" :key="person.id" :label="person.name + '（' + person.student_number + '）'" :value="person.id" />
+              </el-select>
+            </el-form-item>
+          </div>
+          <el-form-item label="值日组">
+            <el-input v-model="roomForm.duty_groups" maxlength="600" placeholder="例如 A 组负责室内和走廊，B 组负责阳台和厕所" />
+          </el-form-item>
+          <h4 class="schedule-heading">日常值日安排</h4>
+          <datalist id="room-residents">
+            <option v-for="person in roomResidents" :key="person.id" :value="person.name" />
+          </datalist>
+          <div class="schedule-scroll">
+            <table class="room-schedule" aria-label="编辑值日安排">
+              <thead><tr><th>值日组</th><th v-for="day in dutyColumns" :key="day">{{ day }}</th></tr></thead>
+              <tbody>
+                <tr v-for="row in dutyRows" :key="row.key">
+                  <th scope="row">{{ row.label }}</th>
+                  <td v-for="(day, index) in dutyColumns" :key="day">
+                    <el-input v-model="roomForm[row.key][index]" :aria-label="row.label + day" list="room-residents" maxlength="80" placeholder="待安排" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h4 class="schedule-heading">大扫除安排</h4>
+          <div class="cleaning-grid">
+            <el-form-item v-for="(task, index) in cleaningColumns" :key="task" :label="task">
+              <el-input v-model="roomForm.cleaning[index]" list="room-residents" maxlength="80" placeholder="姓名或轮值安排" />
+            </el-form-item>
+          </div>
+        </template>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="roomSaving" @click="roomDialog = false">取消</el-button>
+        <el-button type="primary" :loading="roomSaving" @click="saveRoom">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="bedDialog" :title="bedForm.room + ' · ' + bedPositionLabel(bedForm.bed_label)" width="min(420px, 95vw)">
       <el-alert v-if="bedError" :title="bedError" type="error" :closable="false" show-icon class="dialog-error" />
       <el-form label-position="top">
-        <div class="form-row-2">
-          <el-form-item label="楼栋"><el-input v-model="bedForm.building" /></el-form-item>
-          <el-form-item label="宿舍号"><el-input id="bed-room" v-model="bedForm.room" /></el-form-item>
-        </div>
-        <div class="form-row-2">
-          <el-form-item label="床号"><el-input id="bed-label" v-model="bedForm.bed_label" /></el-form-item>
-          <el-form-item label="上下铺"><el-checkbox v-model="bedForm.upper">上铺</el-checkbox></el-form-item>
-        </div>
         <el-form-item label="学生">
-          <el-select id="bed-student" v-model="bedForm.student" clearable filterable placeholder="留空为待指定">
-            <el-option v-for="student in students" :key="student.id" :label="studentLabel(student)" :value="student.id" />
+          <el-select id="bed-student" v-model="bedForm.student" clearable filterable placeholder="选择学生，留空即为空床">
+            <el-option v-for="student in availableStudents" :key="student.id" :label="studentLabel(student)" :value="student.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="值日组"><el-input v-model="bedForm.duty_group" placeholder="例如 A / B" /></el-form-item>
-        <el-form-item label="舍长">
-          <el-checkbox v-model="bedForm.is_discipline_leader">纪律舍长</el-checkbox>
-          <el-checkbox v-model="bedForm.is_housekeeping_leader">内务舍长</el-checkbox>
-        </el-form-item>
       </el-form>
-      <template #footer><el-button :disabled="bedSaving" @click="bedDialog = false">取消</el-button><el-button type="primary" :loading="bedSaving" @click="saveBed">保存</el-button></template>
+      <template #footer>
+        <el-button v-if="editingBed?.student" type="danger" text @click="bedForm.student = ''">清空选择</el-button>
+        <el-button :disabled="bedSaving" @click="bedDialog = false">取消</el-button>
+        <el-button type="primary" :loading="bedSaving" @click="saveBed">保存</el-button>
+      </template>
     </el-dialog>
 
     <el-dialog v-model="courseDialog" :title="editingCourse ? '编辑课程' : '新增课程'" width="560px">
@@ -2295,8 +2375,6 @@ function exportSheet(sheet: string) {
 }
 .seat-card:hover .icon-delete,
 .seat-card:focus-within .icon-delete,
-.bed-card:hover .icon-delete,
-.bed-card:focus-within .icon-delete,
 .course-entry:hover .icon-delete,
 .course-entry:focus-within .icon-delete {
   opacity: 1;
@@ -2340,12 +2418,6 @@ function exportSheet(sheet: string) {
 .dorm-board-title {
   min-width: 0;
 }
-.dorm-board-eyebrow {
-  margin-bottom: 5px;
-  color: #7a8a80;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-}
 .dorm-board-title h3 {
   display: flex;
   flex-wrap: wrap;
@@ -2378,10 +2450,48 @@ function exportSheet(sheet: string) {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 20px;
-  margin-top: 8px;
-  color: #75817a;
-  font-size: 12px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+  color: var(--el-text-color-regular);
+  font-size: 14px;
 }
+.schedule-heading {
+  margin: 20px 0 10px;
+  font-size: 14px;
+}
+.schedule-scroll { overflow-x: auto; }
+.room-schedule {
+  width: 100%;
+  min-width: 630px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 13px;
+}
+.room-schedule :is(th, td) {
+  border: 1px solid var(--el-border-color-lighter);
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+}
+.room-schedule th {
+  background: var(--el-fill-color-light);
+  font-weight: 500;
+}
+.room-schedule th:first-child { width: 68px; }
+.cleaning-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.cleaning-grid > div {
+  padding: 10px 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.cleaning-grid dt { color: var(--el-text-color-secondary); font-size: 12px; }
+.cleaning-grid dd { margin: 6px 0 0; font-size: 14px; }
 .dorm-bunk-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2429,20 +2539,21 @@ function exportSheet(sheet: string) {
   padding: 4px 6px;
 }
 .bed-card {
-  position: relative;
+  border: 0;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-text-color-primary);
+  justify-content: center;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
   min-height: 46px;
-  padding: 6px 30px 6px 10px;
+  padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
-  outline: none;
-  user-select: none;
 }
 .bed-card:hover {
-  background: var(--el-color-primary-light-9);
+  background: var(--el-color-primary-light-8);
 }
 .bed-card:focus-visible {
   outline: 2px solid var(--el-color-primary);
@@ -2452,16 +2563,6 @@ function exportSheet(sheet: string) {
   font-size: 14px;
   font-weight: 600;
   word-break: break-all;
-}
-.bed-person.unassigned {
-  color: var(--el-text-color-placeholder);
-  font-weight: normal;
-}
-.bed-duty {
-  margin-left: auto;
-  color: #75817a;
-  font-size: 11px;
-  white-space: nowrap;
 }
 .bed-empty {
   display: flex;
@@ -2479,20 +2580,6 @@ function exportSheet(sheet: string) {
 .bed-empty:hover {
   border-color: var(--el-color-primary);
   color: var(--el-color-primary);
-}
-.bed-empty-hint {
-  font-size: 12px;
-}
-.bed-empty-readonly {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 46px;
-  border: 1px dashed #e2e8e4;
-  border-radius: 6px;
-  color: var(--el-text-color-placeholder);
-  font-size: 12px;
 }
 .dorm-door {
   display: flex;
@@ -2620,8 +2707,19 @@ function exportSheet(sheet: string) {
 .course-matrix td:last-child {
   border-right: 0;
 }
+.period-time {
+  display: block;
+  margin-top: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 12px;
+}
 .course-matrix .course-period {
-  width: 82px;
+  width: 116px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
   background: var(--el-fill-color-light);
   color: var(--el-text-color-regular);
   font-size: 13px;

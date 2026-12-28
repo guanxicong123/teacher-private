@@ -6,6 +6,7 @@ from .models import (
     ClassRole,
     CourseEntry,
     DormBed,
+    DormRoom,
     DutyAssignment,
     ItemPurchase,
     Seat,
@@ -73,22 +74,11 @@ class SeatSerializer(serializers.ModelSerializer):
         if self.instance:
             query = query.exclude(pk=self.instance.pk)
         student = attrs.get("student", self.instance.student if self.instance else None)
-        if model == Seat:
-            query = query.filter(plan=self.context["plan"])
-            position = {
-                key: attrs.get(
-                    key, getattr(self.instance, key, "") if self.instance else ""
-                )
-                for key in ("row", "column")
-            }
-        else:
-            query = query.filter(classroom=self.context["classroom"])
-            position = {
-                key: attrs.get(
-                    key, getattr(self.instance, key, "") if self.instance else ""
-                )
-                for key in ("building", "room", "bed_label")
-            }
+        query = query.filter(plan=self.context["plan"])
+        position = {
+            key: attrs.get(key, getattr(self.instance, key, ""))
+            for key in ("row", "column")
+        }
         if query.filter(**position).exists():
             raise serializers.ValidationError("该座位或床位已存在。")
         if student and query.filter(student=student).exists():
@@ -202,41 +192,106 @@ class DutyAssignmentSerializer(serializers.ModelSerializer):
         return value
 
 
+def room_number(value):
+    number = value.strip().upper()
+    if not number or len(number) > 40 or not number.replace("-", "").replace("_", "").isalnum():
+        raise serializers.ValidationError("宿舍号请使用文字、数字、横线或下划线，例如 D507。")
+    return number
+
+
+def schedule_row():
+    return serializers.ListField(
+        child=serializers.CharField(allow_blank=True, max_length=80),
+        max_length=6, required=False,
+    )
+
+
+class DormRoomSerializer(serializers.ModelSerializer):
+    duty_a = schedule_row()
+    duty_b = schedule_row()
+    cleaning = schedule_row()
+
+    class Meta:
+        model = DormRoom
+        fields = ["id", "room", "leader", "housekeeping_leader", "duty_groups",
+                  "duty_a", "duty_b", "cleaning", "version"]
+        read_only_fields = ["id", "version"]
+        validators = []
+
+    def validate_room(self, value):
+        number = room_number(value)
+        query = DormRoom.objects.filter(classroom=self.context["classroom"], room=number)
+        if self.instance:
+            query = query.exclude(pk=self.instance.pk)
+        if query.exists():
+            raise serializers.ValidationError("该宿舍已存在。")
+        return number
+
+    def validate(self, attrs):
+        for key in ("duty_a", "duty_b", "cleaning"):
+            if attrs.get(key) and len(attrs[key]) != 6:
+                raise serializers.ValidationError({key: "请提交完整的六列安排。"})
+        for field in ("leader", "housekeeping_leader"):
+            student = attrs.get(field)
+            if student and (not self.instance or student.classroom_id != self.context["classroom"].id
+                            or not self.instance.beds.filter(student=student).exists()):
+                raise serializers.ValidationError({field: "请从本宿舍入住学生中选择舍长。"})
+        return attrs
+
+
 class DormBedSerializer(serializers.ModelSerializer):
-    validate = SeatSerializer.validate
-    classroom = serializers.UUIDField(source="classroom_id", read_only=True)
+    room = serializers.CharField(source="dorm.room", max_length=40)
+    upper = serializers.SerializerMethodField()
     student_detail = StudentBrief(source="student", read_only=True)
 
     class Meta:
         model = DormBed
-        fields = [
-            "id",
-            "classroom",
-            "building",
-            "room",
-            "bed_label",
-            "upper",
-            "student",
-            "student_detail",
-            "duty_group",
-            "is_discipline_leader",
-            "is_housekeeping_leader",
-            "version",
-            "created_at",
-            "updated_at",
-        ]
+        fields = ["id", "classroom", "room", "bed_label", "upper", "student",
+                  "student_detail", "version", "created_at", "updated_at"]
         read_only_fields = ["id", "classroom", "version", "created_at", "updated_at"]
         validators = []
 
-    def validate_student(self, value):
-        classroom = self.context.get("classroom")
-        if (
-            value is not None
-            and classroom is not None
-            and value.classroom_id != classroom.id
-        ):
-            raise serializers.ValidationError("宿舍学生必须来自当前班级。")
+    def get_upper(self, bed):
+        return int(bed.bed_label) % 2 == 0
+
+    def validate_room(self, value):
+        building = str(self.initial_data.get("building") or "").strip()
+        return room_number(building + value if value.isdecimal() else value)
+
+    def validate_bed_label(self, value):
+        if value not in {str(n) for n in range(1, 13)}:
+            raise serializers.ValidationError("床号应在 1 至 12 之间。")
         return value
+
+    def validate(self, attrs):
+        classroom = self.context["classroom"]
+        beds = DormBed.objects.filter(classroom=classroom)
+        student = attrs.get("student")
+        if self.instance:
+            beds = beds.exclude(pk=self.instance.pk)
+            number = attrs.pop("dorm", {}).get("room", self.instance.dorm.room)
+            label = attrs.get("bed_label", self.instance.bed_label)
+            if number != self.instance.dorm.room or label != self.instance.bed_label:
+                raise serializers.ValidationError("请在目标床位分配学生。")
+        elif beds.filter(dorm__room=attrs["dorm"]["room"], bed_label=attrs["bed_label"]).exists():
+            raise serializers.ValidationError("此床位已存在，请刷新后重试。")
+        if student and student.classroom_id != classroom.id:
+            raise serializers.ValidationError("宿舍学生必须来自当前班级。")
+        if student and beds.filter(student=student).exists():
+            raise serializers.ValidationError("该学生已有床位，请先清空原床位。")
+        return attrs
+
+    def update(self, instance, validated_data):
+        if "student" in validated_data and validated_data["student"] != instance.student:
+            instance.release_leadership()
+        return super().update(instance, validated_data)
+
+    def create(self, validated_data):
+        # Keep the original room + bed_label import endpoint usable.
+        dorm, _ = DormRoom.objects.get_or_create(
+            classroom=validated_data["classroom"], **validated_data.pop("dorm")
+        )
+        return DormBed.objects.create(dorm=dorm, **validated_data)
 
 
 class CourseEntrySerializer(serializers.ModelSerializer):

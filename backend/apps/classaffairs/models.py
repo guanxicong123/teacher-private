@@ -113,11 +113,30 @@ class DutyAssignment(ClassAffairBase):
         ordering = ["weekday", "area", "order", "task"]
 
 
-class DormBed(ClassAffairBase):
+class DormRoom(ClassAffairBase):
     room = models.CharField(max_length=40)
-    building = models.CharField(max_length=40, blank=True)
+    leader = models.ForeignKey(
+        "students.Student", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    housekeeping_leader = models.ForeignKey(
+        "students.Student", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    duty_groups = models.CharField(max_length=600, blank=True)
+    # A/B rows: Monday through Friday and substitute. Cleaning: six template tasks.
+    duty_a = models.JSONField(default=list, blank=True)
+    duty_b = models.JSONField(default=list, blank=True)
+    cleaning = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["room"]
+        constraints = [
+            models.UniqueConstraint(fields=["classroom", "room"], name="dorm_room_once")
+        ]
+
+
+class DormBed(ClassAffairBase):
+    dorm = models.ForeignKey(DormRoom, on_delete=models.CASCADE, related_name="beds")
     bed_label = models.CharField(max_length=40)
-    upper = models.BooleanField(default=False)
     student = models.ForeignKey(
         "students.Student",
         null=True,
@@ -125,15 +144,24 @@ class DormBed(ClassAffairBase):
         on_delete=models.SET_NULL,
         related_name="dorm_beds",
     )
-    duty_group = models.CharField(max_length=20, blank=True)
-    is_discipline_leader = models.BooleanField(default=False)
-    is_housekeeping_leader = models.BooleanField(default=False)
+
+    def release_leadership(self):
+        if not self.student_id:
+            return
+        changed = False
+        for field in ("leader_id", "housekeeping_leader_id"):
+            if getattr(self.dorm, field) == self.student_id:
+                setattr(self.dorm, field, None)
+                changed = True
+        if changed:
+            self.dorm.version += 1
+            self.dorm.save()
 
     class Meta:
-        ordering = ["room", "bed_label", "id"]
+        ordering = ["dorm__room", "bed_label", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["classroom", "building", "room", "bed_label"],
+                fields=["dorm", "bed_label"],
                 name="dorm_position_once",
             ),
             models.UniqueConstraint(

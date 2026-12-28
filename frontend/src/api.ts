@@ -349,18 +349,26 @@ export interface Seat {
   updated_at: string;
 }
 
+export interface DormRoom {
+  id: string;
+  room: string;
+  leader: string | null;
+  housekeeping_leader: string | null;
+  duty_groups: string;
+  duty_a: string[];
+  duty_b: string[];
+  cleaning: string[];
+  version: number;
+}
+
 export interface DormBed {
   id: string;
   classroom: string;
-  building: string;
   room: string;
   bed_label: string;
   upper: boolean;
   student: string | null;
   student_detail: EventStudent | null;
-  duty_group: string;
-  is_discipline_leader: boolean;
-  is_housekeeping_leader: boolean;
   version: number;
   created_at: string;
   updated_at: string;

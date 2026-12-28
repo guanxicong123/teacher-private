@@ -10,6 +10,7 @@ from .models import (
     ClassRole,
     CourseEntry,
     DormBed,
+    DormRoom,
     DutyAssignment,
     ItemPurchase,
     Seat,
@@ -19,6 +20,7 @@ from .serializers import (
     ClassRoleSerializer,
     CourseEntrySerializer,
     DormBedSerializer,
+    DormRoomSerializer,
     DutyAssignmentSerializer,
     ItemPurchaseSerializer,
     SeatSerializer,
@@ -93,7 +95,7 @@ class ClassAffairViewSet(viewsets.ModelViewSet):
             self.get_queryset().select_for_update(of=("self",)), pk=kwargs["pk"]
         )
         self.checked_version(instance)
-        instance.delete()
+        self.perform_destroy(instance)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -117,9 +119,26 @@ class DutyAssignmentViewSet(ClassAffairViewSet):
     serializer_class = DutyAssignmentSerializer
 
 
+class DormRoomViewSet(ClassAffairViewSet):
+    model = DormRoom
+    serializer_class = DormRoomSerializer
+
+    def perform_destroy(self, instance):
+        if instance.beds.filter(student__isnull=False).exists():
+            raise ValidationError("请先清空已入住的床位。")
+        super().perform_destroy(instance)
+
+
 class DormBedViewSet(ClassAffairViewSet):
     model = DormBed
     serializer_class = DormBedSerializer
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("student", "dorm")
+
+    def perform_destroy(self, instance):
+        instance.release_leadership()
+        super().perform_destroy(instance)
 
 
 class CourseEntryViewSet(ClassAffairViewSet):

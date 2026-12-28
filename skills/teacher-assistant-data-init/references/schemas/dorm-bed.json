@@ -1,50 +1,124 @@
 {
-  "schema_version": "1.1",
-  "system_version": "0.6.7",
+  "schema_version": "1.2",
+  "system_version": "0.7.2",
   "entity": "dorm_bed",
   "entity_label": "宿舍床位",
   "scope": "classroom",
-  "match_keys": ["room", "bed_label"],
-  "preferred_match_keys": ["id"],
-  "write_roles": ["SUPER_ADMIN"],
-  "read_roles": ["SUPER_ADMIN"],
+  "match_keys": [
+    "room",
+    "bed_label"
+  ],
+  "preferred_match_keys": [
+    "id"
+  ],
+  "write_roles": [
+    "SUPER_ADMIN"
+  ],
+  "read_roles": [
+    "SUPER_ADMIN"
+  ],
   "fields": [
-    {"name": "building", "label": "楼栋", "type": "string", "required": false, "max_length": 40},
-    {"name": "room", "label": "宿舍号", "type": "string", "required": true, "max_length": 40},
-    {"name": "bed_label", "label": "床号", "type": "string", "required": true, "max_length": 40},
-    {"name": "upper", "label": "是否上铺", "type": "boolean", "required": false, "default": false},
-    {"name": "student_number", "label": "学号（解析学生用）", "type": "string", "required": false, "preserve_leading_zeros": true},
-    {"name": "student_name", "label": "学生姓名（解析学生用）", "type": "string", "required": false, "notes": "按班级花名册唯一匹配，同名不写并列为冲突。"},
-    {"name": "duty_group", "label": "值日组", "type": "string", "required": false, "max_length": 20},
-    {"name": "is_discipline_leader", "label": "纪律舍长", "type": "boolean", "required": false, "default": false},
-    {"name": "is_housekeeping_leader", "label": "内务舍长", "type": "boolean", "required": false, "default": false}
+    {
+      "name": "room",
+      "label": "宿舍号",
+      "type": "string",
+      "required": true,
+      "max_length": 40
+    },
+    {
+      "name": "bed_label",
+      "label": "床号",
+      "type": "string",
+      "required": true,
+      "max_length": 40
+    },
+    {
+      "name": "student_number",
+      "label": "学号（解析学生用）",
+      "type": "string",
+      "required": false,
+      "preserve_leading_zeros": true
+    },
+    {
+      "name": "student_name",
+      "label": "学生姓名（解析学生用）",
+      "type": "string",
+      "required": false,
+      "notes": "按班级花名册唯一匹配，同名不写并列为冲突。"
+    }
   ],
   "source_layout": {
     "workbook": "班务合集.xlsm",
     "sheets": {
-      "D502宿舍": {"building": "D", "room": "D502"},
-      "D507": {"building": "D", "room": "D507"}
+      "D502宿舍": {
+        "room": "D502"
+      },
+      "D507": {
+        "room": "D507"
+      }
     },
     "bed_cells": {
-      "1": "C12", "2": "C11", "3": "C9", "4": "C8", "5": "C6", "6": "C5",
-      "7": "G12", "8": "G11", "9": "G9", "10": "G8", "11": "G6", "12": "G5"
+      "1": "C12",
+      "2": "C11",
+      "3": "C9",
+      "4": "C8",
+      "5": "C6",
+      "6": "C5",
+      "7": "G12",
+      "8": "G11",
+      "9": "G9",
+      "10": "G8",
+      "11": "G6",
+      "12": "G5"
     },
     "upper_rule": "源表床号文字标注上下铺：偶数床号 = 上铺，奇数床号 = 下铺（例如 B5 的 6号床（上）、B6 的 5号床（下））。不要按奇偶以外的规则猜。",
     "empty_cells": "仅当 bed_cells 对应单元格有姓名时才创建床位记录；空白床不创建记录，UI 自动显示为空床。不要因为空白删除已有床位。",
     "name_parsing": "单元格值为学生姓名；去掉前后空白后按班级花名册唯一匹配，找不到或同名不写并列为冲突。",
-    "optional_fields": "duty_group、is_discipline_leader、is_housekeeping_leader 仅在源表有明确列/标记时写入；默认留空/false，不猜测。"
+    "room_fields": "先分配学生，再按宿舍维护 leader、housekeeping_leader、duty_groups、duty_a、duty_b、cleaning。排班对应 B16:G16、B17:G17、B20:G20。"
   },
   "api": {
     "list": "GET /api/classes/{class_id}/class-affairs/dorm-beds/",
     "create": "POST /api/classes/{class_id}/class-affairs/dorm-beds/",
     "update": "PATCH /api/classes/{class_id}/class-affairs/dorm-beds/{bed_id}/",
     "delete": "DELETE /api/classes/{class_id}/class-affairs/dorm-beds/{bed_id}/",
-    "create_body": ["building", "room", "bed_label", "upper", "student", "duty_group", "is_discipline_leader", "is_housekeeping_leader"],
-    "update_requires_version": true
+    "create_body": [
+      "room",
+      "bed_label",
+      "student"
+    ],
+    "rooms": "GET /api/classes/{class_id}/class-affairs/dorm-rooms/",
+    "room_update": "PATCH /api/classes/{class_id}/class-affairs/dorm-rooms/{id}/",
+    "update_requires_version": true,
+    "room_create": "POST /api/classes/{class_id}/class-affairs/dorm-rooms/"
   },
-  "notes": "room 取工作表名：D502宿舍→D502，D507→D507；building 默认 D。按 (room,bed_label) 匹配，无 id 时不要按姓名匹配床位。导入后应核对 12 个床号的上下铺标记。",
+  "notes": "room 取工作表名：D502宿舍→D502，D507→D507。按 (room,bed_label) 匹配，无 id 时不要按姓名匹配床位。导入后应核对 12 个床号的上下铺标记。",
   "changelog": [
-    {"version": "1.1", "system_version": "0.6.7", "date": "2026-12-25", "changes": ["补全宿舍工作表、床号单元格、上下铺规则、空床与可选字段口径", "明确按姓名解析、按 room+bed_label 匹配"]},
-    {"version": "1.0", "system_version": "0.6.0", "date": "2026-12-24", "changes": ["宿舍床位结构数据字段字典"]}
+    {
+      "version": "1.2",
+      "system_version": "0.7.2",
+      "date": "2026-12-29",
+      "changes": [
+        "宿舍号独立建模并取消楼栋输入；固定12床及自动上下铺",
+        "两类舍长、值日组与六列排班按整间宿舍维护",
+        "清空床位同步解除舍长；新增房间和旧床位迁移契约"
+      ]
+    },
+    {
+      "version": "1.1",
+      "system_version": "0.6.7",
+      "date": "2026-12-25",
+      "changes": [
+        "补全宿舍工作表、床号单元格、上下铺规则、空床与可选字段口径",
+        "明确按姓名解析、按 room+bed_label 匹配"
+      ]
+    },
+    {
+      "version": "1.0",
+      "system_version": "0.6.0",
+      "date": "2026-12-24",
+      "changes": [
+        "宿舍床位结构数据字段字典"
+      ]
+    }
   ]
 }

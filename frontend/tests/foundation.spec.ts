@@ -889,6 +889,7 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
   await expect(page.locator(".seat-door-strip.top")).toContainText("后门");
   await expect(page.locator(".seat-door-strip.bottom")).toContainText("前门");
   await expect(page.locator(".seat-podium")).toContainText("讲台");
+  await expect(page.locator(".seat-podium-row + .seat-door-tr")).toContainText("前门");
   const seatAxes = await page.locator(".seat-grid tbody .seat-axis").allInnerTexts();
   expect(seatAxes[0]).toBe("第7排");
   expect(seatAxes[6]).toBe("第1排");
@@ -930,24 +931,40 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
   await expect(page.locator('[data-seat-position="5:E"] .seat-card')).toContainText("事件学生甲");
 
   await page.getByRole("tab", { name: /^宿舍床位/ }).click();
-  await page.getByRole("button", { name: "新增床位", exact: true }).click();
-  const bedDialog = page.getByRole("dialog", { name: "新增床位" });
-  await bedDialog.locator("#bed-room").fill("D502");
-  await bedDialog.locator("#bed-label").fill("1");
-  await bedDialog.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(bedDialog).toHaveCount(0);
-  await expect(page.locator(".bed-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "新增宿舍", exact: true }).click();
+  const roomDialog = page.getByRole("dialog", { name: "新增宿舍" });
+  await roomDialog.locator("#room-number").fill("D508");
+  await roomDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(roomDialog).toHaveCount(0);
+  await expect(page.locator(".dorm-occupancy")).toContainText("0 人 / 12 床");
   await expect(page.locator(".dorm-bunk-column")).toHaveCount(2);
   await expect(page.locator(".dorm-bunk-row")).toHaveCount(12);
   const bedLabels = await page.locator(".dorm-bed-label").allInnerTexts();
   expect(bedLabels[0]).toBe("6号床（上）");
   expect(bedLabels[6]).toBe("12号床（上）");
-  const filledBedRow = page
-    .locator(".dorm-bunk-row")
-    .filter({ has: page.locator(".bed-card") })
-    .first();
-  await expect(filledBedRow.locator(".dorm-bed-label")).toHaveText("1号床（下）");
-  await expect(filledBedRow.locator(".bed-card")).toContainText("待指定");
+  await page.getByRole("button", { name: "D508 2号床（上） 空床" }).click();
+  const bedDialog = page.getByRole("dialog", { name: "D508 · 2号床（上）" });
+  await expect(bedDialog.locator(".el-form-item")).toHaveCount(1);
+  await bedDialog.locator(".el-select").click();
+  await page.getByRole("option", { name: /事件学生乙/ }).click();
+  await bedDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.locator(".bed-card")).toContainText("事件学生乙");
+  await page.getByRole("button", { name: "编辑宿舍安排" }).click();
+  const editRoom = page.getByRole("dialog", { name: "编辑宿舍安排" });
+  await editRoom.locator(".el-select").first().click();
+  await page.getByRole("option", { name: /事件学生乙/ }).click();
+  await editRoom.locator(".room-schedule input").first().fill("轮值");
+  await editRoom.locator(".cleaning-grid input").first().fill("全体");
+  await editRoom.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.locator(".dorm-leaders")).toContainText("宿舍舍长：事件学生乙");
+  await expect(page.locator(".dorm-board .room-schedule")).toContainText("轮值");
+  await expect(page.locator(".dorm-board .cleaning-grid")).toContainText("全体");
+  await page.locator(".bed-card").click();
+  await bedDialog.getByRole("button", { name: "清空选择" }).click();
+  await bedDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.locator(".dorm-occupancy")).toContainText("0 人 / 12 床");
+  await expect(page.locator(".dorm-leaders")).toContainText("宿舍舍长：待指定");
+  await expect(page.locator(".dorm-board .room-schedule")).toContainText("轮值");
 
   await page.getByRole("tab", { name: /^课程表/ }).click();
   await page.getByRole("button", { name: "新增课程", exact: true }).click();
@@ -961,10 +978,14 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
     .filter({ hasText: /^1$/ })
     .first()
     .click();
+  await courseDialog.getByPlaceholder("例如 08:00").fill("08:00");
+  await courseDialog.getByPlaceholder("例如 08:45").fill("08:45");
   await courseDialog.locator("#course-subject").fill("数学");
   await courseDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(courseDialog).toHaveCount(0);
   await expect(page.locator(".course-matrix")).toContainText("数学");
+  await expect(page.locator(".course-period .period-time")).toHaveText("08:00-08:45");
+  await expect(page.locator(".course-entry")).not.toContainText("08:00");
 
   await page.getByRole("button", { name: "退出登录", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill("user");

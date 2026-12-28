@@ -1,12 +1,15 @@
+from copy import copy
 from io import BytesIO
+from unicodedata import east_asian_width
 
 from django.conf import settings
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from .models import (
     ClassRole,
     CourseEntry,
-    DormBed,
+    DormRoom,
     DutyAssignment,
     ItemPurchase,
     SeatingPlan,
@@ -199,6 +202,13 @@ def fill_items_sheet(ws, classroom):
 
 
 def fill_seat_sheet(ws, classroom):
+    # Keep the podium and the existing G13 seat in place.
+    ws.unmerge_cells("C12:P12")
+    ws.move_range("B12:P12", rows=2)
+    ws.merge_cells("C14:P14")
+    ws.row_dimensions[14].height = ws.row_dimensions[12].height
+    ws.row_dimensions[12].height = 3
+    ws.print_area = "B1:S14"
     plan = SeatingPlan.objects.filter(classroom=classroom).first()
     if not plan:
         return
@@ -209,14 +219,27 @@ def fill_seat_sheet(ws, classroom):
             ws[cell] = seat.student.name
 
 
+def course_time(entry):
+    return "-".join(filter(None, [entry.start_time, entry.end_time]))
+
+
 def fill_course_sheet(ws, classroom):
     grouped = {}
+    times = {}
+    for row in COURSE_PERIOD_ROWS.values():
+        for column in COURSE_WEEKDAY_COLUMNS.values():
+            ws[f"{column}{row}"] = None
     for entry in CourseEntry.objects.filter(classroom=classroom):
         column = COURSE_WEEKDAY_COLUMNS.get(entry.weekday)
         row = COURSE_PERIOD_ROWS.get(entry.period)
         if not column or not row:
             continue
         grouped.setdefault((column, row), []).append(entry)
+        times.setdefault(row, set()).add(course_time(entry))
+    for period, row in COURSE_PERIOD_ROWS.items():
+        values = times.get(row, set())
+        label = next(iter(values)) if len(values) == 1 else "分时上课" if values else ""
+        ws[f"B{row}"] = "\n".join(filter(None, [period, label]))
     order = {"单": 0, "双": 1, "": 2}
     for (column, row), entries in grouped.items():
         entries.sort(
@@ -233,17 +256,76 @@ def fill_course_sheet(ws, classroom):
             mode = entry.week_mode.replace("周", "").strip()
             if mode:
                 text = f"{text}（{mode}）"
+            if len(times[row]) > 1 and course_time(entry):
+                text += f" {course_time(entry)}"
             lines.append(text)
         ws[f"{column}{row}"] = "\n".join(lines)
 
 
+def write_text(cell, text):
+    # Schedule entries may be free text, including a leading '='.
+    cell.value = text or None
+    if text:
+        cell.data_type = "s"
+        alignment = copy(cell.alignment)
+        alignment.wrap_text = True
+        cell.alignment = alignment
+
+
+def fit_schedule_row(ws, row, columns):
+    """Keep the original columns/font and make wrapped arrangements printable."""
+    original = ws.row_dimensions[row].height or ws.sheet_format.defaultRowHeight or 15
+    height = original
+    for column in columns:
+        cell = ws[f"{column}{row}"]
+        text = str(cell.value or "")
+        width = ws.column_dimensions[column].width or 13
+        for merged in ws.merged_cells.ranges:
+            if cell.coordinate in merged:
+                width = sum(ws.column_dimensions[get_column_letter(index)].width or 13
+                            for index in range(merged.min_col, merged.max_col + 1))
+                break
+        font = cell.font.sz or 11
+        capacity = max(2, int((width * 7 - 8) / (font * 96 / 72) * 2))
+        lines = 0
+        for paragraph in text.split("\n"):
+            used, count = 0, 1
+            for character in paragraph:
+                units = 2 if east_asian_width(character) in {"W", "F"} else 1
+                if used + units > capacity:
+                    count += 1
+                    used = 0
+                used += units
+            lines += count
+        if lines > 1:
+            height = max(height, lines * font * 1.35 + 3)
+    if height > 409:
+        raise TemplateCapacityError("宿舍安排内容超过 Excel 单行显示容量，请精简排班说明后导出。")
+    if height > original:
+        ws.row_dimensions[row].height = height
+
+
 def fill_dorm_sheet(ws, classroom, room):
-    for bed in DormBed.objects.filter(classroom=classroom, room=room).select_related(
-        "student"
-    ):
-        cell = DORM_BED_CELLS.get(bed.bed_label)
-        if cell and bed.student:
-            ws[cell] = bed.student.name
+    dorm = DormRoom.objects.filter(classroom=classroom, room=room).select_related(
+        "leader", "housekeeping_leader"
+    ).first()
+    write_text(ws["A1"], f"{classroom.name} {room} 宿舍床位值日安排表")
+    for address in DORM_BED_CELLS.values():
+        ws[address] = None
+    for row, key in ((16, "duty_a"), (17, "duty_b"), (20, "cleaning")):
+        values = getattr(dorm, key, [])
+        for index, column in enumerate("BCDEFG"):
+            write_text(ws[f"{column}{row}"], values[index] if index < len(values) else "")
+        fit_schedule_row(ws, row, "BCDEFG")
+    if not dorm:
+        return
+    for bed in dorm.beds.select_related("student"):
+        if bed.student:
+            write_text(ws[DORM_BED_CELLS[bed.bed_label]], bed.student.name)
+    write_text(ws["A2"], "宿舍舍长：" + (dorm.leader.name if dorm.leader else "待指定"))
+    write_text(ws["A3"], "内务舍长：" + (dorm.housekeeping_leader.name if dorm.housekeeping_leader else "待指定"))
+    write_text(ws["A4"], "值日组：" + (dorm.duty_groups or "待安排"))
+    fit_schedule_row(ws, 4, "A")
 
 
 def fill_clean_attendance_sheet(ws, classroom):
@@ -295,6 +377,14 @@ def export_class_affairs_sheet(classroom, sheet_name):
     if not TEMPLATE_PATH.is_file():
         raise FileNotFoundError("班务模板缺失，请先构建模板。")
     workbook = load_workbook(TEMPLATE_PATH)
+    room = None
+    if sheet_name in {"D502宿舍", "D507"}:
+        room = sheet_name[:4]
+    elif sheet_name.endswith("宿舍"):
+        room = sheet_name[:-2]
+        if room and DormRoom.objects.filter(classroom=classroom, room=room).exists():
+            sheet_name = sheet_name[:31]
+            workbook["D507"].title = sheet_name
     if sheet_name not in workbook.sheetnames:
         workbook.close()
         raise ValueError("不支持的班务导出表。")
@@ -309,8 +399,8 @@ def export_class_affairs_sheet(classroom, sheet_name):
         fill_seat_sheet(ws, classroom)
     elif sheet_name == "课程表X1":
         fill_course_sheet(ws, classroom)
-    elif sheet_name in {"D502宿舍", "D507"}:
-        fill_dorm_sheet(ws, classroom, sheet_name[:4])
+    elif room:
+        fill_dorm_sheet(ws, classroom, room)
     elif sheet_name == "清洁考勤":
         fill_clean_attendance_sheet(ws, classroom)
     for name in list(workbook.sheetnames):

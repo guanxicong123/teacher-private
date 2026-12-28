@@ -264,6 +264,9 @@ def test_class_affairs_original_template_export(school):
     seat_response = admin.get(f"{base}exports/座位表x3/")
     assert seat_response.status_code == 200
     seat_wb = load_workbook(io.BytesIO(response_bytes(seat_response)))["座位表x3"]
+    assert seat_wb["H13"].value == "讲台"
+    assert seat_wb["C14"].value == "前门" and seat_wb["B14"].value == "阳台前门"
+    assert seat_wb["C12"].value is None
     assert "测试学生甲" in [seat_wb[cell].value for cell in ("E3", "G13")]
 
     course_response = admin.get(f"{base}exports/课程表X1/")
@@ -347,3 +350,91 @@ def test_items_overflow_returns_actionable_error(school):
     response = as_user(school["admin"]).get(f"/api/classes/{classroom.pk}/class-affairs/exports/物品购置/")
     assert response.status_code == 400
     assert "5" in response.json()["message"]
+
+
+def test_room_occupancy_leadership_and_schedule(school):
+    client = as_user(school["admin"])
+    base = f"/api/classes/{school['classroom'].pk}/class-affairs/"
+    rooms, beds = base + "dorm-rooms/", base + "dorm-beds/"
+    student, other = str(school["a1"].pk), str(school["a2"].pk)
+    fmt = {"content_type": "application/json"}
+    new = client.post(rooms, {"room": " d508 "}, **fmt)
+    assert new.status_code == 201 and new.json()["room"] == "D508"
+    assert not DormBed.objects.exists()
+    url = rooms + new.json()["id"] + "/"
+    assert client.post(rooms, {"room": "D508"}, **fmt).status_code == 400
+    assert client.patch(url, {"leader": other, "version": 1}, **fmt).status_code == 400
+    assert client.post(beds, {"room": "D508", "bed_label": "13"}, **fmt).status_code == 400
+    bed = client.post(beds, {"room": "D508", "bed_label": "2", "upper": False, "student": student}, **fmt)
+    assert bed.status_code == 201 and bed.json()["upper"] is True
+    assert "building" not in bed.json() and "duty_group" not in bed.json()
+    assert client.delete(url, {"version": 1}, **fmt).status_code == 400
+    assert client.patch(url, {"leader": str(school["outsider"].pk), "version": 1}, **fmt).status_code == 400
+    assert client.patch(url, {"duty_a": ["one"], "version": 1}, **fmt).status_code == 400
+    data = {
+        "leader": student, "housekeeping_leader": student, "version": 1,
+        "duty_groups": "按周轮换", "duty_a": ["甲", "", "", "", "", "轮流"],
+        "cleaning": ["全体", "", "", "", "", "=原样文字"],
+    }
+    result = client.patch(url, data, **fmt)
+    assert result.status_code == 200, result.json()
+    resp = client.get(base + "exports/D508宿舍/")
+    sheet = load_workbook(io.BytesIO(response_bytes(resp)))["D508宿舍"]
+    assert sheet["C11"].value == "测试学生甲"
+    assert "测试学生甲" in sheet["A2"].value and "测试学生甲" in sheet["A3"].value
+    assert "按周轮换" in sheet["A4"].value
+    assert sheet["B16"].value == "甲" and sheet["G16"].value == "轮流"
+    assert sheet["C16"].value is None and sheet["G17"].value is None
+    assert sheet["B20"].value == "全体" and sheet["G20"].data_type == "s"
+    bed_url = beds + bed.json()["id"] + "/"
+    assert client.patch(bed_url, {"student": other, "version": 1}, **fmt).status_code == 200
+    room = client.get(url).json()
+    assert room["leader"] is None and room["housekeeping_leader"] is None
+    assert room["duty_a"] == data["duty_a"] and room["cleaning"] == data["cleaning"]
+    assert client.patch(url, {"version": 2, "room": "D509"}, **fmt).status_code == 409
+    assert client.delete(bed_url, {"version": 2}, **fmt).status_code == 204
+    assert client.get(url).json()["duty_groups"] == "按周轮换"
+    assert client.delete(url, {"version": room["version"]}, **fmt).status_code == 204
+
+
+def test_course_axis_uses_actual_times(school):
+    from apps.classaffairs.exports import export_class_affairs_sheet
+
+    classroom = school["classroom"]
+    for day in (1, 2):
+        CourseEntry.objects.create(classroom=classroom, period="1", weekday=day,
+                                   subject="美术", start_time="08:10", end_time="08:50")
+    sheet = load_workbook(export_class_affairs_sheet(classroom, "课程表X1")).active
+    assert sheet["B5"].value == "1\n08:10-08:50"
+    assert sheet["D5"].value == sheet["E5"].value == "美术"
+    CourseEntry.objects.create(classroom=classroom, period="1", weekday=3,
+                               subject="数学", start_time="08:20", end_time="09:00")
+    sheet = load_workbook(export_class_affairs_sheet(classroom, "课程表X1")).active
+    assert "08:10-08:50" in sheet["D5"].value
+    assert "08:20-09:00" in sheet["F5"].value
+
+
+def test_dorm_export_wraps_long_arrangements_without_changing_columns(school):
+    from apps.classaffairs.models import DormRoom
+    from apps.classaffairs.exports import export_class_affairs_sheet, TEMPLATE_PATH
+    classroom = school["classroom"]
+    room = DormRoom.objects.create(
+        classroom=classroom, room="D509", duty_groups="第一组\n第二组\n第三组",
+        duty_a=["虚构同学甲、虚构同学乙、虚构同学丙", "", "", "", "", ""],
+        duty_b=["共同清洁\n轮流检查\n整理工具", "", "", "", "", ""],
+        cleaning=["虚构同学丁、虚构同学戊、虚构同学己", "", "", "", "", ""],
+    )
+    original = load_workbook(TEMPLATE_PATH)["D507"]
+    sheet = load_workbook(export_class_affairs_sheet(classroom, "D509宿舍")).active
+    for row in [4, 16, 17, 20]:
+        baseline = original.row_dimensions[row].height or original.sheet_format.defaultRowHeight
+        assert sheet.row_dimensions[row].height > baseline
+    assert sheet["B16"].value == room.duty_a[0]
+    assert sheet["B20"].value == room.cleaning[0]
+    for column in "BCDEFG":
+        assert sheet.column_dimensions[column].width == original.column_dimensions[column].width
+    assert sheet.page_setup.orientation == original.page_setup.orientation
+    room.duty_groups = "\n".join(["轮值"] * 80)
+    room.save()
+    with pytest.raises(ValueError, match="显示容量"):
+        export_class_affairs_sheet(classroom, "D509宿舍")

@@ -5,6 +5,7 @@ from .views import (
     ClassRoleViewSet,
     CourseEntryViewSet,
     DormBedViewSet,
+    DormRoomViewSet,
     DutyAssignmentViewSet,
     ItemPurchaseViewSet,
     SeatViewSet,
@@ -18,6 +19,7 @@ router.register("seating-plans", SeatingPlanViewSet, basename="seating-plan")
 router.register("roles", ClassRoleViewSet, basename="class-role")
 router.register("items", ItemPurchaseViewSet, basename="item-purchase")
 router.register("duties", DutyAssignmentViewSet, basename="duty-assignment")
+router.register("dorm-rooms", DormRoomViewSet, basename="dorm-room")
 router.register("dorm-beds", DormBedViewSet, basename="dorm-bed")
 router.register("courses", CourseEntryViewSet, basename="course-entry")
 

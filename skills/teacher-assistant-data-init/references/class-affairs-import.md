@@ -22,7 +22,7 @@
 4. **课程表**：`GET .../courses/`，按 `(weekday, period)` 匹配创建/更新。
 5. 重新加载 `/class-affairs` 视图并导出原表核对：
    - 座位表导出：`GET .../exports/座位表x3/`
-   - 宿舍导出：`GET .../exports/D502宿舍/`、`GET .../exports/D507/`
+   - 宿舍导出：`GET .../exports/{room}宿舍/`，兼容原 D507 路径
    - 课程表导出：`GET .../exports/课程表X1/`
 
 ## 座位表（seat）关键映射
@@ -42,7 +42,7 @@
 
 ## 宿舍床位（dorm_bed）关键映射
 
-- 工作表 `D502宿舍` → `building="D"`, `room="D502"`；`D507` → `building="D"`, `room="D507"`。
+- 工作表 `D502宿舍` → `room="D502"`；`D507` → `room="D507"`。宿舍号含楼栋，不另填楼栋。
 - `bed_label` 与单元格：
 
 | 床号 | 单元格 | 床号 | 单元格 |
@@ -56,7 +56,8 @@
 
 - 源表标注上下铺：**偶数床号=上铺，奇数床号=下铺**（`upper = 床号 % 2 == 0`）。
 - 仅当格中有姓名时创建/更新床位；空白床不创建记录，界面自动显示为空床；不要删除已有床位。
-- `duty_group`、`is_discipline_leader`、`is_housekeeping_leader` 只在源表有明确列或标记时写入，默认留空/false，不要猜。
+- 床位只提交 room、bed_label 和 student，上下铺由床号确定。空宿舍用 `POST .../dorm-rooms/` 提交 room 创建。
+- 分配完学生后按 room 查 `GET .../dorm-rooms/`，带 version 提交 `PATCH .../dorm-rooms/{id}/`。宿舍舍长 leader 和内务舍长 housekeeping_leader 只选本宿舍学生 ID，值日组说明用 duty_groups。duty_a、duty_b、cleaning 分别对应 B16:G16、B17:G17、B20:G20，按顺序各六个文本。资料缺失时保留原安排，不猜测。
 - 匹配键 `(room, bed_label)`；不要按姓名匹配床位。
 
 ## 课程表（course_entry）关键映射
