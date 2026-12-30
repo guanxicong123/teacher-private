@@ -4,7 +4,8 @@ from rest_framework import status, viewsets
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.response import Response
 
-from apps.accounts.permissions import AdminOnly
+from apps.accounts.models import User
+from apps.accounts.permissions import AdminOnly, AdminWrite
 from apps.classes.models import Classroom
 from .models import (
     ClassRole,
@@ -17,6 +18,7 @@ from .models import (
     SeatingPlan,
 )
 from .serializers import (
+    PUBLIC_SERIALIZERS,
     ClassRoleSerializer,
     CourseEntrySerializer,
     DormBedSerializer,
@@ -39,9 +41,14 @@ class ClassroomArchived(APIException):
 
 
 class ClassAffairViewSet(viewsets.ModelViewSet):
-    permission_classes = [AdminOnly]
+    permission_classes = [AdminWrite]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     model = None
+
+    def get_serializer_class(self):
+        if self.request.user.role == User.Role.USER:
+            return PUBLIC_SERIALIZERS[self.model]
+        return super().get_serializer_class()
 
     def get_classroom(self):
         if not hasattr(self, "_classroom"):
@@ -110,6 +117,7 @@ class ClassRoleViewSet(ClassAffairViewSet):
 
 
 class ItemPurchaseViewSet(ClassAffairViewSet):
+    permission_classes = [AdminOnly]
     model = ItemPurchase
     serializer_class = ItemPurchaseSerializer
 

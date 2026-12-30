@@ -315,3 +315,51 @@ class CourseEntrySerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "classroom", "version", "created_at", "updated_at"]
         validators = []
+
+
+# Public projections are explicit so future administrator fields stay private.
+class PublicSeatingPlanSerializer(SeatingPlanSerializer):
+    class Meta(SeatingPlanSerializer.Meta):
+        fields = ["id", "classroom", "name", "seat_count"]
+
+
+class PublicSeatSerializer(SeatSerializer):
+    class Meta(SeatSerializer.Meta):
+        fields = ["id", "plan_id", "row", "column", "student", "student_detail"]
+
+
+class PublicClassRoleSerializer(ClassRoleSerializer):
+    class Meta(ClassRoleSerializer.Meta):
+        fields = ["id", "classroom", "category", "category_display", "role_name",
+                  "student", "student_detail", "order"]
+
+
+class PublicDutyAssignmentSerializer(DutyAssignmentSerializer):
+    class Meta(DutyAssignmentSerializer.Meta):
+        fields = ["id", "classroom", "weekday", "area", "area_display", "task",
+                  "order", "students", "student_details"]
+
+
+class PublicDormRoomSerializer(DormRoomSerializer):
+    class Meta(DormRoomSerializer.Meta):
+        fields = ["id", "room", "leader", "housekeeping_leader", "duty_groups",
+                  "duty_a", "duty_b", "cleaning"]
+
+
+class PublicDormBedSerializer(DormBedSerializer):
+    class Meta(DormBedSerializer.Meta):
+        fields = ["id", "classroom", "room", "bed_label", "upper", "student", "student_detail"]
+
+
+class PublicCourseEntrySerializer(CourseEntrySerializer):
+    class Meta(CourseEntrySerializer.Meta):
+        fields = ["id", "classroom", "weekday", "period", "start_time", "end_time",
+                  "subject", "teacher", "week_mode"]
+
+
+PUBLIC_SERIALIZERS = {
+    SeatingPlan: PublicSeatingPlanSerializer, Seat: PublicSeatSerializer,
+    ClassRole: PublicClassRoleSerializer, DutyAssignment: PublicDutyAssignmentSerializer,
+    DormRoom: PublicDormRoomSerializer, DormBed: PublicDormBedSerializer,
+    CourseEntry: PublicCourseEntrySerializer,
+}

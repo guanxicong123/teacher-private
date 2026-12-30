@@ -97,7 +97,7 @@ async function signOut() {
           <el-menu-item v-if="workspace.isAdmin" index="/parent-info"
             >家长信息</el-menu-item
           >
-          <el-menu-item v-if="workspace.isAdmin" index="/class-affairs"
+          <el-menu-item index="/class-affairs"
             >班务管理</el-menu-item
           >
         </el-menu>

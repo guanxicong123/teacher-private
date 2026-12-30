@@ -190,6 +190,25 @@ def fill_cadre_sheet(ws, classroom):
             ws[cell] = "、".join(filter(None, [previous, role.student.name]))
 
 
+def add_cadre_details(workbook, classroom):
+    # The original print template has fixed posts; preserve every visible custom post too.
+    ws = workbook.create_sheet("岗位明细")
+    for index, label in enumerate(["类别", "岗位", "学号", "姓名"], 1):
+        write_text(ws.cell(1, index), label)
+    for row, role in enumerate(ClassRole.objects.filter(classroom=classroom).select_related("student"), 2):
+        values = [role.get_category_display(), role.role_name,
+                  role.student.student_number if role.student else "",
+                  role.student.name if role.student else ""]
+        for column, value in enumerate(values, 1):
+            write_text(ws.cell(row, column), value)
+    for column, width in [("A", 16), ("B", 32), ("C", 20), ("D", 20)]:
+        ws.column_dimensions[column].width = width
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    ws.print_title_rows = "1:1"
+    ws.print_area = ws.dimensions
+
+
 def fill_items_sheet(ws, classroom):
     items = list(ItemPurchase.objects.filter(classroom=classroom))
     if len(items) > 5:
@@ -201,7 +220,7 @@ def fill_items_sheet(ws, classroom):
         ws[f"E{index}"] = item.purpose
 
 
-def fill_seat_sheet(ws, classroom):
+def fill_seat_sheet(ws, classroom, plan=None):
     # Keep the podium and the existing G13 seat in place.
     ws.unmerge_cells("C12:P12")
     ws.move_range("B12:P12", rows=2)
@@ -209,7 +228,7 @@ def fill_seat_sheet(ws, classroom):
     ws.row_dimensions[14].height = ws.row_dimensions[12].height
     ws.row_dimensions[12].height = 3
     ws.print_area = "B1:S14"
-    plan = SeatingPlan.objects.filter(classroom=classroom).first()
+    plan = plan or SeatingPlan.objects.filter(classroom=classroom).first()
     if not plan:
         return
     allowed_cells = set(SEAT_CELLS)
@@ -373,7 +392,7 @@ def fill_clean_attendance_sheet(ws, classroom):
             cell.value = "、".join(filter(None, [cell.value, name]))
 
 
-def export_class_affairs_sheet(classroom, sheet_name):
+def export_class_affairs_sheet(classroom, sheet_name, *, seating_plan=None):
     if not TEMPLATE_PATH.is_file():
         raise FileNotFoundError("班务模板缺失，请先构建模板。")
     workbook = load_workbook(TEMPLATE_PATH)
@@ -396,7 +415,7 @@ def export_class_affairs_sheet(classroom, sheet_name):
     elif sheet_name == "物品购置":
         fill_items_sheet(ws, classroom)
     elif sheet_name == "座位表x3":
-        fill_seat_sheet(ws, classroom)
+        fill_seat_sheet(ws, classroom, seating_plan)
     elif sheet_name == "课程表X1":
         fill_course_sheet(ws, classroom)
     elif room:
@@ -406,6 +425,9 @@ def export_class_affairs_sheet(classroom, sheet_name):
     for name in list(workbook.sheetnames):
         if name != sheet_name:
             del workbook[name]
+    if sheet_name == "班干部":
+        add_cadre_details(workbook, classroom)
+    workbook.active = 0
     output = BytesIO()
     workbook.save(output)
     workbook.close()

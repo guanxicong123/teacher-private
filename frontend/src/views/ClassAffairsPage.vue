@@ -496,9 +496,9 @@ async function loadAll() {
     const [rolesList, itemsList, dutiesList, plansList, roomList, bedsList, coursesList] =
       await Promise.all([
         fetchAll<ClassRole>(`classes/${requestedClass}/class-affairs/roles/`),
-        fetchAll<ItemPurchase>(
+        workspace.isAdmin ? fetchAll<ItemPurchase>(
           `classes/${requestedClass}/class-affairs/items/`,
-        ),
+        ) : Promise.resolve([] as ItemPurchase[]),
         fetchAll<DutyAssignment>(
           `classes/${requestedClass}/class-affairs/duties/`,
         ),
@@ -1134,6 +1134,8 @@ async function removeCourse(course: CourseEntry) {
 function exportSheet(sheet: string) {
   const anchor = document.createElement("a");
   anchor.href = `/api/classes/${classId.value}/class-affairs/exports/${encodeURIComponent(sheet)}/`;
+  if (sheet === "座位表x3" && currentPlanId.value)
+    anchor.href += `?plan_id=${encodeURIComponent(currentPlanId.value)}`;
   anchor.click();
 }
 </script>
@@ -1143,12 +1145,13 @@ function exportSheet(sheet: string) {
     <div class="page-heading">
       <div>
         <h1>班务管理</h1>
-        <p class="page-description">维护班干部、物品购置、值日排班、座位表、宿舍床位和课程表，并按原表导出。</p>
+        <p class="page-description">{{ workspace.isAdmin ? '维护班干部、物品购置、值日排班、座位表、宿舍床位和课程表，并按原表导出。' : '查看班干部、值日排班、座位表、宿舍和课程安排，并按原表导出。' }}</p>
       </div>
       <div class="heading-actions">
         <el-button :disabled="!classId" @click="exportSheet('班干部')">导出班干部表</el-button>
-        <el-button :disabled="!classId" @click="exportSheet('物品购置')">导出物品清单</el-button>
+        <el-button v-if="workspace.isAdmin" :disabled="!classId" @click="exportSheet('物品购置')">导出物品清单</el-button>
         <el-button :disabled="!classId" @click="exportSheet('值日表x2')">导出值日表</el-button>
+        <el-button :disabled="!classId" @click="exportSheet('清洁考勤')">导出清洁考勤</el-button>
       </div>
     </div>
 
@@ -1168,7 +1171,7 @@ function exportSheet(sheet: string) {
         <span class="summary-label">班干部岗位</span>
         <span class="summary-hint">{{ roles.length }} 人次 · {{ roleGroups.length }} 个类别</span>
       </button>
-      <button class="summary-card" type="button" @click="activeTab = 'items'">
+      <button v-if="workspace.isAdmin" class="summary-card" type="button" @click="activeTab = 'items'">
         <span class="summary-num">{{ items.length }}</span>
         <span class="summary-label">物品购置</span>
         <span class="summary-hint">物品、规格、数量、用途</span>
@@ -1199,11 +1202,11 @@ function exportSheet(sheet: string) {
       <el-tab-pane :label="`班干部（${rolePositionGroups.length}）`" name="roles">
         <div class="section-head">
           <span>班委、科代表、组长、舍长等岗位</span>
-          <el-button type="primary" :disabled="!canWrite" @click="openRole()">新增岗位</el-button>
+          <el-button v-if="workspace.isAdmin" type="primary" :disabled="!canWrite" @click="openRole()">新增岗位</el-button>
         </div>
         <el-empty v-if="!roles.length" description="暂无班干部" />
         <div v-else class="role-groups">
-          <p class="duty-hint">双击岗位卡片可编辑；鼠标悬停时显示右上角删除图标。</p>
+          <p v-if="canWrite" class="duty-hint">双击岗位卡片可编辑；鼠标悬停时显示右上角删除图标。</p>
           <section v-for="group in roleGroups" :key="group.value" class="role-group">
             <div class="group-title">
               <span class="group-badge">{{ group.label }}</span>
@@ -1260,7 +1263,7 @@ function exportSheet(sheet: string) {
         </div>
       </el-tab-pane>
 
-      <el-tab-pane :label="`物品购置（${items.length}）`" name="items">
+      <el-tab-pane v-if="workspace.isAdmin" :label="`物品购置（${items.length}）`" name="items">
         <div class="section-head">
           <span>物品、规格、数量、用途清单</span>
           <el-button type="primary" :disabled="!canWrite" @click="openItem()">新增物品</el-button>
@@ -1291,11 +1294,11 @@ function exportSheet(sheet: string) {
       <el-tab-pane :label="`值日排班（${duties.length}）`" name="duties">
         <div class="section-head">
           <span>课室/公区清洁任务与学生</span>
-          <el-button type="primary" :disabled="!canWrite" @click="openDuty()">新增排班</el-button>
+          <el-button v-if="workspace.isAdmin" type="primary" :disabled="!canWrite" @click="openDuty()">新增排班</el-button>
         </div>
         <el-empty v-if="!duties.length" description="暂无值日排班" />
         <div v-else class="duty-sections">
-          <p class="duty-hint">双击姓名可编辑；鼠标悬停时显示删除按钮。</p>
+          <p v-if="canWrite" class="duty-hint">双击姓名可编辑；鼠标悬停时显示删除按钮。</p>
           <section v-for="area in dutyAreas" :key="area.value" class="duty-area">
             <div class="group-title">
               <span class="group-badge">{{ area.label }}</span>
@@ -1386,7 +1389,7 @@ function exportSheet(sheet: string) {
           <div class="inline-actions">
             <el-button :disabled="!currentPlanId" @click="exportSheet('座位表x3')">导出座位表</el-button>
             <el-button
-              v-if="!seatingPlans.length"
+              v-if="workspace.isAdmin && !seatingPlans.length"
               type="primary"
               :disabled="!canWrite"
               @click="createSeatingPlan"
@@ -1395,7 +1398,7 @@ function exportSheet(sheet: string) {
         </div>
         <el-empty v-if="!currentPlanId" description="暂无座位表" />
         <template v-else>
-          <p class="duty-hint">拖拽学生座位可交换；双击编辑；鼠标悬停显示右上角删除图标；点击空位可添加座位。</p>
+          <p v-if="canWrite" class="duty-hint">拖拽学生座位可交换；双击编辑；鼠标悬停显示右上角删除图标；点击空位可添加座位。</p>
           <div class="seat-scroll">
             <div class="seat-door-strip top">
               <span class="seat-door-side">阳台后门</span>
@@ -1540,8 +1543,8 @@ function exportSheet(sheet: string) {
 
       <el-tab-pane :label="`宿舍床位（${occupiedCount}）`" name="dorms">
         <div class="section-head">
-          <span>点击床位分配或更换学生，清空选择即可退宿。</span>
-          <el-button type="primary" :disabled="!canWrite" @click="openRoom()">新增宿舍</el-button>
+          <span>{{ canWrite ? '点击床位分配或更换学生，清空选择即可退宿。' : '查看床位、入住学生、舍长和值日安排。' }}</span>
+          <el-button v-if="workspace.isAdmin" type="primary" :disabled="!canWrite" @click="openRoom()">新增宿舍</el-button>
         </div>
         <el-empty v-if="!dormRooms.length" description="暂无宿舍" />
         <div v-else class="dorm-rooms">
@@ -1624,6 +1627,7 @@ function exportSheet(sheet: string) {
             <span class="course-week-pill" :class="{ 'course-week-off': !weekInfo || weekInfo.week < 1 }">{{ courseWeekLabel }}</span>
             <span class="course-start-label">开学日期</span>
             <el-date-picker
+              v-if="workspace.isAdmin"
               :model-value="workspace.currentClass?.semester_start_date || ''"
               type="date"
               size="small"
@@ -1632,15 +1636,16 @@ function exportSheet(sheet: string) {
               :disabled="!canWrite || semesterSaving"
               @change="saveSemesterStart"
             />
+            <span v-else>{{ workspace.currentClass?.semester_start_date || '未设置' }}</span>
           </div>
           <div class="inline-actions">
             <el-button :disabled="!courses.length" @click="exportSheet('课程表X1')">导出课程表</el-button>
-            <el-button type="primary" :disabled="!canWrite" @click="openCourse()">新增课程</el-button>
+            <el-button v-if="workspace.isAdmin" type="primary" :disabled="!canWrite" @click="openCourse()">新增课程</el-button>
           </div>
         </div>
         <el-empty v-if="!courses.length" description="暂无课程表" />
         <template v-else>
-          <p class="duty-hint">单周 / 双周从开学第 1 周起算；双击课程格可编辑；鼠标悬停显示右上角删除图标；点击空格可添加课程。</p>
+          <p class="duty-hint">单周 / 双周从开学第 1 周起算。<template v-if="canWrite">双击课程格可编辑；鼠标悬停显示右上角删除图标；点击空格可添加课程。</template></p>
           <div class="course-matrix-wrap">
             <table class="course-matrix" aria-label="课程表">
               <thead>

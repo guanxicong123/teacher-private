@@ -792,6 +792,7 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
     .first()
     .click();
   await roleDialog.getByRole("heading", { name: "新增岗位" }).click();
+  await roleDialog.locator(".el-form-item").filter({ hasText: "备注" }).locator("input").fill("管理员私有班干备注");
   await roleDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(roleDialog).toHaveCount(0);
   const roleCard = page.locator(".role-card").filter({ hasText: "班长" });
@@ -1003,9 +1004,42 @@ test("class affairs: maintain roles, items, duty, seats, dorm beds and courses t
     .fill("New-User-Password-852!");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("heading", { name: "班级列表" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "班务管理" })).toHaveCount(0);
+  const readOnlyRequests: string[] = [];
+  page.on("request", request => { if (request.url().includes("/class-affairs/")) readOnlyRequests.push(request.url()); });
+  await expect(page.getByRole("menuitem", { name: "班务管理" })).toBeVisible();
   await page.goto("/class-affairs");
-  await expect(page).toHaveURL(/classes$/);
+  await expect(page.getByRole("heading", { name: "班务管理", exact: true })).toBeVisible();
+  await expect(page.locator(".role-card").first()).toBeVisible();
+  await expect(page.locator(".role-note")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /物品购置/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /新增|新建|编辑|删除/ })).toHaveCount(0);
+  await expect(page.locator(".role-delete")).toHaveCount(0);
+  await page.locator(".role-card").first().dblclick();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  for (const [tab, button] of [
+    [null, "导出班干部表"], [null, "导出值日表"],
+    [/值日排班/, "导出清洁考勤"], [/座位表/, "导出座位表"],
+    [/宿舍床位/, "导出 D508"], [/课程表/, "导出课程表"],
+  ] as const) {
+    if (tab) await page.getByRole("tab", { name: tab }).click();
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: button, exact: true }).click();
+    expect((await pending).suggestedFilename()).toMatch(/\.xlsx$/);
+    if (button === "导出座位表") {
+      expect(await page.locator(".seat-draggable").count()).toBe(0);
+      await expect(page.locator(".seat-delete")).toHaveCount(0);
+    }
+    if (button === "导出 D508") {
+      await expect(page.locator(".dorm-bunk-row")).toHaveCount(12);
+      await expect(page.locator(".bed-card, .bed-empty").first()).toBeDisabled();
+    }
+  }
+  await expect(page.locator(".el-date-editor")).toHaveCount(0);
+  expect(readOnlyRequests.some(url => url.includes("/items/"))).toBe(false);
+  for (const route of ["/events", "/parent-info", "/todos"]) {
+    await page.goto(route);
+    await expect(page).toHaveURL(/classes$/);
+  }
 });
 
 test("workbench: quiet daily overview for admin and read-only role boundary", async ({

@@ -45,7 +45,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
 class PublicClassroomSerializer(serializers.ModelSerializer):
     class Meta:
         model = Classroom
-        fields = ["id", "name", "archived"]
+        fields = ["id", "name", "archived", "semester_start_date"]
 
 
 class ClassroomViewSet(viewsets.ModelViewSet):

@@ -80,7 +80,7 @@ def test_class_affairs_crud_and_permissions(school):
         content_type="application/json",
     )
     assert edited.status_code == 200 and edited.json()["version"] == 2
-    assert viewer.get(f"{base}roles/").status_code == 403
+    assert viewer.get(f"{base}roles/").status_code == 200
     assert viewer.post(
         f"{base}roles/",
         {"category": "committee", "role_name": "纪律委员", "student": str(a2.pk)},
@@ -286,7 +286,7 @@ def test_class_affairs_original_template_export(school):
     assert clean_wb["B5"].value == "测试学生甲"
     assert clean_wb["J7"].value == "测试学生乙"
 
-    assert viewer.get(f"{base}exports/值日表x2/").status_code == 403
+    assert viewer.get(f"{base}exports/值日表x2/").status_code == 200
     assert admin.get(f"{base}exports/不存在/").status_code == 404
 
 

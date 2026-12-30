@@ -106,7 +106,7 @@ def test_user_cannot_modify_classes(accounts, method):
         == 403
     )
     data = client.get(f"/api/classes/{classroom.pk}/").json()
-    assert set(data) == {"id", "name", "archived"}
+    assert set(data) == {"id", "name", "archived", "semester_start_date"}
     assert "管理员私人备注" not in client.get("/api/classes/").content.decode()
 
 

@@ -41,7 +41,6 @@ export const router = createRouter({
     {
       path: "/class-affairs",
       component: ClassAffairsPage,
-      meta: { requiresAdmin: true },
     },
     {
       path: "/students/:studentId/history",
